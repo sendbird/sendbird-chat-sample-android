@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Group Mute User Compose</string>
+    <string name="mute_states">Mute states</string>
+    <string name="muted">Muted</string>
+    <string name="mute_member">Mute in this channel</string>
+    <string name="mute_member_description">Muted members can read the chat but can\'t send messages.</string>
+    <string name="only_operators_mute">Only operators can mute members.</string>
+</resources>

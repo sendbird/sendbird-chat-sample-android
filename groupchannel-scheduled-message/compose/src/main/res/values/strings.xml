@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Group Scheduled Message Compose</string>
+    <string name="scheduled_messages">Scheduled messages</string>
+    <string name="scheduled_message_placeholder">Message to schedule</string>
+    <string name="schedule_message">Schedule message</string>
+    <string name="schedule_file">Schedule a file</string>
+    <string name="sends_at">Sends %1$s</string>
+    <string name="send_at">Send at</string>
+    <string name="pick_date_and_time">Pick a date and time</string>
+    <string name="send_now">Send now</string>
+    <string name="reschedule">Reschedule</string>
+    <string name="cancel_scheduled_message">Cancel this message</string>
+    <string name="scheduled_time_too_soon">Choose a time at least 5 minutes from now.</string>
+</resources>

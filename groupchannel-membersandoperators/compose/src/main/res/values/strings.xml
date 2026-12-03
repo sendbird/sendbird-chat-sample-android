@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Group Members And Operators Compose</string>
+    <string name="members_and_operators">Members and operators</string>
+    <string name="operator">Operator</string>
+</resources>

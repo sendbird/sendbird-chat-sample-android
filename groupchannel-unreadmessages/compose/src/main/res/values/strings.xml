@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Group Unread Messages Compose</string>
+    <string name="read_status">Read status</string>
+    <string name="read_by_all">All members have read this message.</string>
+    <string name="no_read_receipts">Supergroup channels have no read receipts.</string>
+    <plurals name="unread_by_members">
+        <item quantity="one">%d member has not read this message.</item>
+        <item quantity="other">%d members have not read this message.</item>
+    </plurals>
+</resources>
