@@ -1,45 +1,17 @@
 package com.sendbird.chat.sample.groupchannel.useronline.ui.user
 
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
-import com.sendbird.android.user.User
 import com.sendbird.chat.sample.groupchannel.useronline.R
 import com.sendbird.chat.sample.groupchannel.useronline.databinding.ListItemSelectUserBinding
 
 class SelectUserAdapter(
-    private val listener: OnItemClickListener?,
-    private val selectMode: Boolean,
-    selectedUserList: ArrayList<String>?,
-    baseUserIdList: ArrayList<String>?,
-) : ListAdapter<User, SelectUserAdapter.SelectUserListViewHolder>(diffCallback) {
-    fun interface OnItemClickListener {
-        fun onItemClick(user: User, position: Int)
-    }
-
-    companion object {
-        val diffCallback = object : DiffUtil.ItemCallback<User>() {
-            override fun areItemsTheSame(oldItem: User, newItem: User): Boolean {
-                return oldItem.userId == newItem.userId
-            }
-
-            override fun areContentsTheSame(oldItem: User, newItem: User): Boolean {
-                return oldItem.nickname == oldItem.nickname && oldItem.plainProfileImageUrl == newItem.plainProfileImageUrl
-            }
-        }
-    }
-
-    val selectUserIdSet: MutableSet<String> = mutableSetOf()
-    private val baseUserIdSet: MutableSet<String> = mutableSetOf()
-
-    init {
-        selectedUserList?.let { selectUserIdSet.addAll(it) }
-        baseUserIdList?.let { baseUserIdSet.addAll(it) }
-    }
+    private val onItemClick: (SelectableUserItem) -> Unit,
+) : ListAdapter<SelectableUserItem, SelectUserAdapter.SelectUserListViewHolder>(DIFF_CALLBACK) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = SelectUserListViewHolder(
         ListItemSelectUserBinding.inflate(LayoutInflater.from(parent.context), parent, false)
@@ -49,71 +21,38 @@ class SelectUserAdapter(
         holder.bind(getItem(position))
     }
 
-    fun addUsers(users: List<User>) {
-        val baseUserList = mutableListOf<User>().apply {
-            addAll(currentList)
-            addAll(users)
-        }
-        submitList(baseUserList)
-    }
-
-    fun toggleUser(userId: String) {
-        if (isUserChecked(userId)) {
-            selectUserIdSet.remove(userId)
-        } else {
-            selectUserIdSet.add(userId)
-        }
-    }
-
-    private fun isUserChecked(userId: String): Boolean {
-        return selectUserIdSet.contains(userId)
-    }
-
-    private fun isBaseUser(userId: String): Boolean {
-        return baseUserIdSet.contains(userId)
-    }
-
     inner class SelectUserListViewHolder(private val binding: ListItemSelectUserBinding) :
         RecyclerView.ViewHolder(binding.root) {
         init {
-            if (selectMode) {
-                itemView.setOnClickListener {
-                    listener?.onItemClick(
-                        getItem(adapterPosition),
-                        adapterPosition
-                    )
-                    toggleUser(getItem(adapterPosition).userId)
-                    notifyItemChanged(adapterPosition)
-
-                }
+            itemView.setOnClickListener {
+                val position = bindingAdapterPosition
+                if (position == RecyclerView.NO_POSITION) return@setOnClickListener
+                onItemClick(getItem(position))
             }
         }
 
-        fun bind(user: User) {
+        fun bind(item: SelectableUserItem) {
             binding.imageviewProfile.clipToOutline = true
-            if (user.profileUrl.isEmpty()) {
+            if (item.profileUrl.isEmpty()) {
                 binding.imageviewProfile.load(R.drawable.ic_baseline_person_24) {
                     crossfade(true)
                 }
             } else {
-                binding.imageviewProfile.load(user.profileUrl) {
+                binding.imageviewProfile.load(item.profileUrl) {
                     crossfade(true)
-                    memoryCacheKey(user.plainProfileImageUrl)
+                    memoryCacheKey(item.profileCacheKey)
                 }
             }
-            binding.textviewName.text = user.nickname.ifBlank { user.userId }
-            if (selectMode) {
-                binding.checkboxUserSelect.visibility = View.VISIBLE
-                binding.checkboxUserSelect.isChecked = isUserChecked(user.userId)
-                if (isBaseUser(user.userId)) {
-                    binding.checkboxUserSelect.isChecked = true
-                    binding.checkboxUserSelect.isEnabled = false
-                } else {
-                    binding.checkboxUserSelect.isEnabled = true
-                }
-            } else {
-                binding.checkboxUserSelect.visibility = View.GONE
-            }
+            binding.textviewName.text = item.name
+            binding.checkboxUserSelect.isChecked = item.isChecked
+            binding.checkboxUserSelect.isEnabled = item.isEnabled
+        }
+    }
+
+    private companion object {
+        val DIFF_CALLBACK = object : DiffUtil.ItemCallback<SelectableUserItem>() {
+            override fun areItemsTheSame(oldItem: SelectableUserItem, newItem: SelectableUserItem) = oldItem.userId == newItem.userId
+            override fun areContentsTheSame(oldItem: SelectableUserItem, newItem: SelectableUserItem) = oldItem == newItem
         }
     }
 }

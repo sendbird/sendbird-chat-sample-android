@@ -1,679 +1,310 @@
 package com.sendbird.chat.sample.groupchannel.reactions.ui.groupchannel
 
-import android.Manifest
+import android.content.DialogInterface
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.sendbird.android.SendbirdChat
-import com.sendbird.android.channel.BaseChannel
-import com.sendbird.android.channel.GroupChannel
-import com.sendbird.android.collection.GroupChannelContext
-import com.sendbird.android.collection.MessageCollection
-import com.sendbird.android.collection.MessageCollectionInitPolicy
-import com.sendbird.android.collection.MessageContext
-import com.sendbird.android.exception.SendbirdException
-import com.sendbird.android.handler.GroupChannelHandler
-import com.sendbird.android.handler.MessageCollectionHandler
-import com.sendbird.android.handler.MessageCollectionInitHandler
-import com.sendbird.android.message.*
-import com.sendbird.android.params.*
-import com.sendbird.android.params.common.MessagePayloadFilter
+import com.sendbird.chat.module.ui.AlertDialogFragment
 import com.sendbird.chat.module.ui.ChatInputView
-import com.sendbird.chat.module.utils.*
+import com.sendbird.chat.module.utils.ChatSession
+import com.sendbird.chat.module.utils.Constants
+import com.sendbird.chat.module.utils.ProgressIndicator
+import com.sendbird.chat.module.utils.collectWhileStarted
+import com.sendbird.chat.module.utils.copy
+import com.sendbird.chat.module.utils.setUpEdgeToEdge
+import com.sendbird.chat.module.utils.showToast
 import com.sendbird.chat.sample.groupchannel.reactions.R
 import com.sendbird.chat.sample.groupchannel.reactions.databinding.ActivityGroupChannelChatBinding
 import com.sendbird.chat.sample.groupchannel.reactions.ui.user.ChatMemberListActivity
 import com.sendbird.chat.sample.groupchannel.reactions.ui.user.SelectUserActivity
-import java.util.concurrent.ConcurrentHashMap
 
 class GroupChannelChatActivity : AppCompatActivity() {
+    private val viewModel: GroupChatViewModel by viewModels()
     private lateinit var binding: ActivityGroupChannelChatBinding
-    private lateinit var adapter: GroupChannelChatAdapter
-    private lateinit var recyclerObserver: ChatRecyclerDataObserver
-    private var channelUrl: String = ""
-    private var channelTitle: String = ""
-    private var currentGroupChannel: GroupChannel? = null
-    private var messageCollection: MessageCollection? = null
-    private var channelTSHashMap = ConcurrentHashMap<String, Long>()
-    private var isCollectionInitialized = false
 
-    private val startForResultFile =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { data ->
-            SendbirdChat.autoBackgroundDetection = true
-            if (data.resultCode == RESULT_OK) {
-                val uri = data.data?.data
-                sendFileMessage(uri)
-            }
-        }
-    private val startForResultInvite =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { data ->
-            if (data.resultCode == RESULT_OK) {
-                val selectIds = data.data?.getStringArrayListExtra(Constants.INTENT_KEY_SELECT_USER)
-                inviteUser(selectIds)
-            }
-        }
+    private val pickMedia = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        ChatSession.keepConnectedInBackground(false)
+        if (uri != null) viewModel.sendFile(uri)
+    }
+
+    private val selectInvitees = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode != RESULT_OK) return@registerForActivityResult
+        val userIds = result.data?.getStringArrayListExtra(Constants.INTENT_KEY_SELECT_USER) ?: return@registerForActivityResult
+        viewModel.invite(userIds)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityGroupChannelChatBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        setUpEdgeToEdge()
 
-        val intent = intent
-        channelUrl = intent.getStringExtra(Constants.INTENT_KEY_CHANNEL_URL) ?: ""
-        channelTitle = intent.getStringExtra(Constants.INTENT_KEY_CHANNEL_TITLE) ?: ""
-        channelTSHashMap = SharedPreferenceUtils.channelTSMap
-
-        init()
-        initRecyclerView()
-        getChannel(channelUrl)
-    }
-
-    private fun init() {
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.setDisplayShowHomeEnabled(true)
 
-        binding.chatInputView.setOnSendMessageClickListener(object :
-            ChatInputView.OnSendMessageClickListener {
+        binding.chatInputView.setOnSendMessageClickListener(object : ChatInputView.OnSendMessageClickListener {
             override fun onUserMessageSend() {
-                val message = binding.chatInputView.getText()
-                sendMessage(message)
+                if (viewModel.sendUserMessage(binding.chatInputView.getText())) binding.chatInputView.clearText()
             }
 
             override fun onFileMessageSend() {
-                SendbirdChat.autoBackgroundDetection = false
-                FileUtils.selectFile(
-                    Constants.DATA_TYPE_IMAGE_AND_VIDEO,
-                    startForResultFile,
-                    this@GroupChannelChatActivity
-                )
+                ChatSession.keepConnectedInBackground(true)
+                pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             }
         })
-    }
 
-    private fun initRecyclerView() {
-        adapter = GroupChannelChatAdapter({ baseMessage, view ->
-            view.setOnCreateContextMenuListener { contextMenu, _, _ ->
-                if (SendbirdChat.currentUser != null && baseMessage.sender?.userId == SendbirdChat.currentUser!!.userId) {
-                    val deleteMenu =
-                        contextMenu.add(Menu.NONE, 0, 0, getString(R.string.delete))
-                    deleteMenu.setOnMenuItemClickListener {
-                        deleteMessage(baseMessage)
-                        return@setOnMenuItemClickListener true
-                    }
-                    if (baseMessage is UserMessage) {
-                        val updateMenu =
-                            contextMenu.add(Menu.NONE, 1, 1, getString(R.string.update))
-                        updateMenu.setOnMenuItemClickListener {
-                            showInputDialog(
-                                getString(R.string.update),
-                                null,
-                                baseMessage.message,
-                                getString(R.string.update),
-                                getString(R.string.cancel),
-                                { updateMessage(it, baseMessage) },
-                            )
-                            return@setOnMenuItemClickListener true
-                        }
-                    }
-                }
-                if (baseMessage is UserMessage) {
-                    val copyMenu = contextMenu.add(Menu.NONE, 2, 2, getString(R.string.copy))
-                    copyMenu.setOnMenuItemClickListener {
-                        copy(baseMessage.message)
-                        return@setOnMenuItemClickListener true
-                    }
-                }
-                val reactMenu = contextMenu.add(Menu.NONE, 3, 3, "React")
-                reactMenu.setOnMenuItemClickListener {
-                    openReactDialog(baseMessage)
-                    true
-                }
-            }
-        }, {
-            showListDialog(
-                listOf(getString(R.string.retry), getString(R.string.delete))
-            ) { _, position ->
-                when (position) {
-                    0 -> resendMessage(it)
-                    1 -> adapter.deletePendingMessages(mutableListOf(it))
-                }
-            }
-        })
+        val adapter = GroupChannelChatAdapter(onItemLongClick = ::showMessageOptions, onFailedItemClick = ::showFailedMessageOptions)
+        val layoutManager = binding.recyclerviewChat.layoutManager as LinearLayoutManager
         binding.recyclerviewChat.itemAnimator = null
         binding.recyclerviewChat.adapter = adapter
-        recyclerObserver = ChatRecyclerDataObserver(binding.recyclerviewChat, adapter)
-        adapter.registerAdapterDataObserver(recyclerObserver)
-
+        // onScrolled() is also called after a layout, so this loads more messages when the loaded
+        // ones do not fill the screen.
         binding.recyclerviewChat.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                super.onScrollStateChanged(recyclerView, newState)
-                if (!recyclerView.canScrollVertically(-1)) {
-                    loadPreviousMessageItems()
-                } else if (!recyclerView.canScrollVertically(1)) {
-                    loadNextMessageItems()
-                }
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                viewModel.onListScrolled(
+                    firstVisiblePosition = layoutManager.findFirstVisibleItemPosition(),
+                    isLastItemVisible = layoutManager.findLastVisibleItemPosition() >= adapter.itemCount - 1,
+                )
             }
         })
-    }
 
-    private fun openReactDialog(message: BaseMessage) {
-        ReactDialog().apply {
-            onReactClicked = { addReaction(message, it) }
-            show(supportFragmentManager, "React_Dialog")
-        }
-    }
+        setDialogResultListeners()
 
-    private fun addReaction(message: BaseMessage, reaction: String) {
-        currentGroupChannel?.addReaction(message, reaction) handler@{ event, e ->
-            if (e != null) {
-                e.printStackTrace()
-                showToast("Failed to add reaction")
-            }
-            if (event == null) return@handler
-            message.applyReactionEvent(event)
-            adapter.notifyDataSetChanged()
-        }
-    }
-
-    private fun getChannel(channelUrl: String?) {
-        if (channelUrl.isNullOrBlank()) {
-            showToast(getString(R.string.channel_url_error))
-            return
-        }
-        GroupChannel.getChannel(
-            channelUrl
-        ) getChannelLabel@{ groupChannel, e ->
-            if (e != null) {
-                showToast("${e.message}")
-                return@getChannelLabel
-            }
-            if (groupChannel != null) {
-                currentGroupChannel = groupChannel
-                setChannelTitle()
-                createMessageCollection(channelTSHashMap[channelUrl] ?: Long.MAX_VALUE)
-                setReactionHandler()
-            }
-        }
-    }
-
-    private fun setReactionHandler() {
-        SendbirdChat.addChannelHandler(ReactionHandlerKey, object : GroupChannelHandler() {
-            override fun onMessageReceived(channel: BaseChannel, message: BaseMessage) {
-            }
-
-            override fun onReactionUpdated(channel: BaseChannel, reactionEvent: ReactionEvent) {
-                val messageId = reactionEvent.messageId
-                val message =
-                    adapter.currentList.firstOrNull { it.messageId == messageId } ?: return
-                message.applyReactionEvent(reactionEvent)
-                adapter.notifyDataSetChanged()
-            }
-        })
-    }
-
-    private fun setChannelTitle() {
-        val currentChannel = currentGroupChannel
-        if (channelTitle == TextUtils.CHANNEL_DEFAULT_NAME && currentChannel != null) {
-            binding.toolbar.title = TextUtils.getGroupChannelTitle(currentChannel)
-        } else {
-            binding.toolbar.title = channelTitle
-        }
-    }
-
-    private fun createMessageCollection(timeStamp: Long) {
-        messageCollection?.dispose()
-        isCollectionInitialized = false
-        val channel = currentGroupChannel
-        if (channel == null) {
-            showToast(R.string.channel_error)
-            finish()
-            return
-        }
-
-        val messageListParams = MessageListParams().apply {
-            reverse = false
-            previousResultSize = 20
-            nextResultSize = 20
-            messagePayloadFilter = MessagePayloadFilter().apply {
-                includeReactions = true
-            }
-        }
-        val messageCollectionCreateParams =
-            MessageCollectionCreateParams(channel, messageListParams)
-                .apply {
-                    startingPoint = timeStamp
-                    messageCollectionHandler = collectionHandler
+        val progress = ProgressIndicator(this)
+        var handledScrollRequestId = -1L
+        collectWhileStarted(viewModel.state) { state ->
+            binding.toolbar.title = state.title.orEmpty()
+            progress.setShowing(state.isBusy)
+            // Scrolls once the rows of these items are in the list.
+            adapter.submitList(state.items) {
+                val request = state.scrollRequest ?: return@submitList
+                if (request.id <= handledScrollRequestId) return@submitList
+                handledScrollRequestId = request.id
+                val position = adapter.currentList.indexOfFirst { it.key == request.key }
+                if (request.key != null && position >= 0) {
+                    layoutManager.scrollToPositionWithOffset(position, binding.recyclerviewChat.height / 2)
+                } else {
+                    layoutManager.scrollToPosition(0)
                 }
-        messageCollection =
-            SendbirdChat.createMessageCollection(messageCollectionCreateParams).apply {
-                initialize(
-                    MessageCollectionInitPolicy.CACHE_AND_REPLACE_BY_API,
-                    object : MessageCollectionInitHandler {
-                        override fun onCacheResult(
-                            cachedList: List<BaseMessage>?,
-                            e: SendbirdException?
-                        ) {
-                            if (e != null) {
-                                showToast("${e.message}")
-                            }
-                            adapter.changeMessages(cachedList)
-                            adapter.addPendingMessages(this@apply.pendingMessages)
-                        }
-
-                        override fun onApiResult(
-                            apiResultList: List<BaseMessage>?,
-                            e: SendbirdException?
-                        ) {
-                            if (e != null) {
-                                showToast("${e.message}")
-                            }
-                            adapter.changeMessages(apiResultList, false)
-                            markAsRead()
-                            isCollectionInitialized = true
-                        }
-                    }
-                )
-            }
-    }
-
-    private fun loadPreviousMessageItems() {
-        val collection = messageCollection ?: return
-        if (collection.hasPrevious) {
-            collection.loadPrevious { messages, e ->
-                if (e != null) {
-                    showToast("${e.message}")
-                    return@loadPrevious
-                }
-                adapter.addPreviousMessages(messages)
+                viewModel.onScrollRequestHandled(request)
             }
         }
-    }
-
-    private fun loadNextMessageItems() {
-        val collection = messageCollection ?: return
-        if (collection.hasNext) {
-            collection.loadNext { messages, e ->
-                if (e != null) {
-                    showToast("${e.message}")
-                    return@loadNext
-                }
-                adapter.addNextMessages(messages)
-                markAsRead()
-            }
-        }
-    }
-
-    private fun deleteMessage(baseMessage: BaseMessage) {
-        currentGroupChannel?.deleteMessage(baseMessage) {
-            if (it != null) {
-                showToast("${it.message}")
-            }
-        }
-    }
-
-    private fun updateMessage(msg: String, baseMessage: BaseMessage) {
-        if (msg.isBlank()) {
-            showToast(R.string.enter_message_msg)
-            return
-        }
-        val params = UserMessageUpdateParams().apply {
-            message = msg
-        }
-        currentGroupChannel?.updateUserMessage(
-            baseMessage.messageId, params
-        ) { _, e ->
-            if (e != null) {
-                showToast("${e.message}")
-            }
-        }
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        return when (item.itemId) {
-            R.id.delete -> {
-                showAlertDialog(
-                    getString(R.string.delete_channel),
-                    getString(R.string.channel_delete_msg),
-                    getString(R.string.delete),
-                    getString(R.string.cancel),
-                    { deleteChannel() },
-                )
-                true
-            }
-            R.id.leave -> {
-                showAlertDialog(
-                    getString(R.string.leave_channel),
-                    getString(R.string.channel_leave_msg),
-                    getString(R.string.leave),
-                    getString(R.string.cancel),
-                    { leaveChannel() },
-                )
-                true
-            }
-            R.id.member_list -> {
-                val intent = Intent(this, ChatMemberListActivity::class.java)
-                intent.putExtra(Constants.INTENT_KEY_CHANNEL_URL, channelUrl)
-                startActivity(intent)
-                true
-            }
-
-            R.id.invite -> {
-                selectInviteUser()
-                true
-            }
-
-            R.id.update_channel_name -> {
-                val channel = currentGroupChannel ?: return true
-                showInputDialog(
-                    getString(R.string.update),
-                    null,
-                    channel.name,
-                    getString(R.string.update),
-                    getString(R.string.cancel),
-                    { updateChannelView(it, channel) },
-                )
-                true
-            }
-
-            android.R.id.home -> {
-                finish()
-                true
-            }
-
-            else -> super.onOptionsItemSelected(item)
-        }
-    }
-
-    private fun deleteChannel() {
-        currentGroupChannel?.delete {
-            if (it != null) {
-                showToast("${it.message}")
-                return@delete
-            }
+        collectWhileStarted(viewModel.toasts) { showToast(it) }
+        collectWhileStarted(viewModel.closed) { close ->
+            close.reason?.let { showToast(it) }
             finish()
         }
     }
 
-    private fun leaveChannel() {
-        currentGroupChannel?.leave {
-            if (it != null) {
-                showToast("${it.message}")
-            }
-            finish()
-        }
-    }
-
-    private fun selectInviteUser() {
-        val channel = currentGroupChannel
-        if (channel == null) {
-            showToast(R.string.channel_error)
-            return
-        }
-        val memberIds = ArrayList(channel.members.map { it.userId })
-        val intent = Intent(this, SelectUserActivity::class.java)
-        intent.putExtra(Constants.INTENT_KEY_BASE_USER, memberIds)
-        startForResultInvite.launch(intent)
-    }
-
-    private fun inviteUser(selectIds: List<String>?) {
-        if (selectIds != null && selectIds.isNotEmpty()) {
-            val channel = currentGroupChannel ?: return
-            channel.invite(selectIds.toList()) {
-                if (it != null) {
-                    showToast("${it.message}")
-                }
-            }
-        }
-    }
-
-    private fun updateChannelView(name: String, channel: GroupChannel) {
-        if (name.isBlank()) {
-            showToast(R.string.enter_message_msg)
-            return
-        }
-        if (channel.name != name) {
-            val params = GroupChannelUpdateParams()
-                .apply { this.name = name }
-            channel.updateChannel(
-                params
-            ) { _, e ->
-                if (e != null) {
-                    showToast("${e.message}")
-                }
-            }
-        }
-    }
-
-    private fun sendMessage(message: String) {
-        if (message.isBlank()) {
-            showToast(R.string.enter_message_msg)
-            return
-        }
-        if (!isCollectionInitialized) {
-            showToast(R.string.message_collection_init_msg)
-            return
-        }
-        val collection = messageCollection ?: return
-        val channel = currentGroupChannel ?: return
-
-        val params = UserMessageCreateParams().apply {
-            this.message = message.trim()
-        }
-        binding.chatInputView.clearText()
-        recyclerObserver.scrollToBottom(true)
-        channel.sendUserMessage(params, null)
-        if (collection.hasNext) {
-            createMessageCollection(Long.MAX_VALUE)
-        }
-    }
-
-    private fun sendFileMessage(imgUri: Uri?) {
-        if (imgUri == null) {
-            showToast(R.string.file_transfer_error)
-            return
-        }
-        if (!isCollectionInitialized) {
-            showToast(R.string.message_collection_init_msg)
-            return
-        }
-        val collection = messageCollection ?: return
-        val channel = currentGroupChannel ?: return
-
-        val thumbnailSizes = listOf(
-            ThumbnailSize(100, 100),
-            ThumbnailSize(200, 200)
-        )
-        val fileInfo = FileUtils.getFileInfo(imgUri, applicationContext)
-        if (fileInfo != null) {
-            val params = FileMessageCreateParams().apply {
-                file = fileInfo.file
-                fileName = fileInfo.name
-                fileSize = fileInfo.size
-                this.thumbnailSizes = thumbnailSizes
-                mimeType = fileInfo.mime
-            }
-            recyclerObserver.scrollToBottom(true)
-            channel.sendFileMessage(
-                params,
-            ) { _, _ -> }
-            if (collection.hasNext) {
-                createMessageCollection(Long.MAX_VALUE)
-            }
-        } else {
-            showToast(R.string.file_transfer_error)
-        }
-    }
-
-    private fun resendMessage(baseMessage: BaseMessage) {
-        val channel = currentGroupChannel ?: return
-        when (baseMessage) {
-            is UserMessage -> {
-                channel.resendMessage(baseMessage, null)
-            }
-            is FileMessage -> {
-                val params = baseMessage.messageCreateParams
-                if (params != null) {
-                    channel.resendMessage(
-                        baseMessage,
-                        params.file
-                    ) { _, _ -> }
-                }
-            }
-        }
-    }
-
-    private fun markAsRead() {
-        currentGroupChannel?.markAsRead { e1 -> e1?.printStackTrace() }
-    }
-
-    private fun updateChannelView(groupChannel: GroupChannel) {
-        currentGroupChannel = groupChannel
-        binding.toolbar.title =
-            if (groupChannel.name.isBlank() || groupChannel.name == TextUtils.CHANNEL_DEFAULT_NAME)
-                TextUtils.getGroupChannelTitle(groupChannel)
-            else groupChannel.name
-    }
-
-    override fun onCreateOptionsMenu(menu: Menu?): Boolean {
-        menuInflater.inflate(R.menu.chat_menu, menu)
-        return true
+    override fun onResume() {
+        super.onResume()
+        viewModel.onScreenResumed()
     }
 
     override fun onPause() {
-        val lastMessage = adapter.currentList.lastOrNull()
-        if (lastMessage != null && channelUrl.isNotBlank()) {
-            channelTSHashMap[channelUrl] = lastMessage.createdAt
-            SharedPreferenceUtils.channelTSMap = channelTSHashMap
-        }
+        viewModel.onScreenPaused()
         super.onPause()
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        messageCollection?.dispose()
-        SendbirdChat.autoBackgroundDetection = true
-        SendbirdChat.removeChannelHandler(ReactionHandlerKey)
+        // The picker result, which turns the detection back on, never comes once this screen is closed.
+        if (isFinishing) ChatSession.keepConnectedInBackground(false)
     }
 
-    private val collectionHandler = object : MessageCollectionHandler {
-        override fun onMessagesAdded(
-            context: MessageContext,
-            channel: GroupChannel,
-            messages: List<BaseMessage>
-        ) {
-            when (context.messagesSendingStatus) {
-                SendingStatus.SUCCEEDED -> {
-                    adapter.addMessages(messages)
-                    markAsRead()
-                }
+    /** Sent messages only: the menu of an unsent message is shown by its error button. */
+    private fun showMessageOptions(item: GroupChatItem) {
+        val isMine = item.type == GroupChatItem.Type.SEND || item.type == GroupChatItem.Type.SEND_IMAGE
+        val isText = item.type == GroupChatItem.Type.SEND || item.type == GroupChatItem.Type.RECEIVE
+        val options = buildList {
+            if (isMine) add(MessageOption.DELETE)
+            if (isMine && isText) add(MessageOption.UPDATE)
+            if (isText) add(MessageOption.COPY)
+            if (item.type != GroupChatItem.Type.ADMIN) add(MessageOption.REACT)
+        }
+        if (options.isEmpty()) return
+        AlertDialogFragment.show(
+            supportFragmentManager,
+            REQUEST_MESSAGE_OPTIONS,
+            items = options.map { getString(it.label) }.toTypedArray(),
+            extras = messageExtras(item, options),
+        )
+    }
 
-                SendingStatus.PENDING -> adapter.addPendingMessages(messages)
+    private fun showFailedMessageOptions(item: GroupChatItem) {
+        val options = buildList {
+            if (item.isResendable) add(MessageOption.RETRY)
+            add(MessageOption.DELETE)
+        }
+        AlertDialogFragment.show(
+            supportFragmentManager,
+            REQUEST_FAILED_MESSAGE_OPTIONS,
+            items = options.map { getString(it.label) }.toTypedArray(),
+            extras = messageExtras(item, options),
+        )
+    }
 
-                else -> {
-                }
+    private fun messageExtras(item: GroupChatItem, options: List<MessageOption>) = Bundle().apply {
+        putString(EXTRA_MESSAGE_KEY, item.key)
+        putString(EXTRA_MESSAGE_TEXT, item.text)
+        putStringArray(EXTRA_OPTIONS, options.map { it.name }.toTypedArray())
+        putStringArray(EXTRA_MY_REACTIONS, item.reactions.filter { it.isMine }.map { it.key }.toTypedArray())
+    }
+
+    /** Set in onCreate(), so that a dialog restored after a recreation still reaches the view model. */
+    private fun setDialogResultListeners() {
+        supportFragmentManager.setFragmentResultListener(REQUEST_MESSAGE_OPTIONS, this) { _, result ->
+            val extras = result.getBundle(AlertDialogFragment.RESULT_EXTRAS) ?: return@setFragmentResultListener
+            val key = extras.getString(EXTRA_MESSAGE_KEY) ?: return@setFragmentResultListener
+            val text = extras.getString(EXTRA_MESSAGE_TEXT).orEmpty()
+            when (extras.pickedOption(result)) {
+                MessageOption.DELETE -> viewModel.deleteMessage(key)
+                MessageOption.UPDATE -> AlertDialogFragment.show(
+                    supportFragmentManager,
+                    REQUEST_UPDATE_MESSAGE,
+                    title = getString(R.string.update),
+                    input = text,
+                    positiveButton = getString(R.string.update),
+                    negativeButton = getString(R.string.cancel),
+                    extras = Bundle().apply { putString(EXTRA_MESSAGE_KEY, key) },
+                )
+                MessageOption.COPY -> copy(text)
+                MessageOption.REACT -> ReactDialog.newInstance(key, extras.getStringArray(EXTRA_MY_REACTIONS).orEmpty().toList())
+                    .show(supportFragmentManager, TAG_REACT_DIALOG)
+                else -> Unit
             }
         }
-
-        override fun onMessagesUpdated(
-            context: MessageContext,
-            channel: GroupChannel,
-            messages: List<BaseMessage>
-        ) {
-            when (context.messagesSendingStatus) {
-                SendingStatus.SUCCEEDED -> adapter.updateSucceedMessages(messages)
-
-                SendingStatus.PENDING -> adapter.updatePendingMessages(messages)
-
-                SendingStatus.FAILED -> adapter.updatePendingMessages(messages)
-
-                SendingStatus.CANCELED -> adapter.deletePendingMessages(messages)// The cancelled messages in the sample will be deleted
-
-                else -> {
-                }
+        supportFragmentManager.setFragmentResultListener(ReactDialog.REQUEST_KEY, this) { _, result ->
+            val key = result.getString(ReactDialog.KEY_MESSAGE_KEY) ?: return@setFragmentResultListener
+            val reaction = result.getString(ReactDialog.KEY_REACTION) ?: return@setFragmentResultListener
+            viewModel.toggleReaction(key, reaction)
+        }
+        supportFragmentManager.setFragmentResultListener(REQUEST_FAILED_MESSAGE_OPTIONS, this) { _, result ->
+            val extras = result.getBundle(AlertDialogFragment.RESULT_EXTRAS) ?: return@setFragmentResultListener
+            val key = extras.getString(EXTRA_MESSAGE_KEY) ?: return@setFragmentResultListener
+            when (extras.pickedOption(result)) {
+                MessageOption.RETRY -> viewModel.resendMessage(key)
+                MessageOption.DELETE -> viewModel.removeFailedMessage(key)
+                else -> Unit
             }
         }
-
-        override fun onMessagesDeleted(
-            context: MessageContext,
-            channel: GroupChannel,
-            messages: List<BaseMessage>
-        ) {
-            when (context.messagesSendingStatus) {
-                SendingStatus.SUCCEEDED -> adapter.deleteMessages(messages)
-
-                SendingStatus.FAILED -> adapter.deletePendingMessages(messages)
-
-                else -> {
-                }
-            }
+        supportFragmentManager.setFragmentResultListener(REQUEST_UPDATE_MESSAGE, this) { _, result ->
+            if (result.getInt(AlertDialogFragment.RESULT_WHICH) != DialogInterface.BUTTON_POSITIVE) return@setFragmentResultListener
+            val key = result.getBundle(AlertDialogFragment.RESULT_EXTRAS)?.getString(EXTRA_MESSAGE_KEY) ?: return@setFragmentResultListener
+            viewModel.updateMessage(key, result.getString(AlertDialogFragment.RESULT_INPUT).orEmpty())
         }
-
-        override fun onChannelUpdated(context: GroupChannelContext, channel: GroupChannel) {
-            updateChannelView(channel)
+        supportFragmentManager.setFragmentResultListener(REQUEST_UPDATE_CHANNEL_NAME, this) { _, result ->
+            if (result.getInt(AlertDialogFragment.RESULT_WHICH) != DialogInterface.BUTTON_POSITIVE) return@setFragmentResultListener
+            viewModel.updateChannelName(result.getString(AlertDialogFragment.RESULT_INPUT).orEmpty())
         }
-
-        override fun onChannelDeleted(context: GroupChannelContext, channelUrl: String) {
-            showToast(R.string.channel_deleted_event_msg)
-            finish()
+        supportFragmentManager.setFragmentResultListener(REQUEST_DELETE_CHANNEL, this) { _, result ->
+            if (result.getInt(AlertDialogFragment.RESULT_WHICH) == DialogInterface.BUTTON_POSITIVE) viewModel.deleteChannel()
         }
-
-        override fun onHugeGapDetected() {
-            val collection = messageCollection
-            if (collection == null) {
-                showToast(R.string.channel_error)
-                finish()
-                return
-            }
-            val startingPoint = collection.startingPoint
-            collection.dispose()
-            val position: Int =
-                (binding.recyclerviewChat.layoutManager as LinearLayoutManager).findFirstVisibleItemPosition()
-            if (position >= 0) {
-                val message: BaseMessage = adapter.currentList[position]
-                createMessageCollection(message.createdAt)
-            } else {
-                createMessageCollection(startingPoint)
-            }
+        supportFragmentManager.setFragmentResultListener(REQUEST_LEAVE_CHANNEL, this) { _, result ->
+            if (result.getInt(AlertDialogFragment.RESULT_WHICH) == DialogInterface.BUTTON_POSITIVE) viewModel.leaveChannel()
         }
     }
 
-    override fun onRequestPermissionsResult(
-        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        when (requestCode) {
-            Constants.PERMISSION_REQUEST_CODE -> {
-                if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                    showToast(getString(R.string.permission_granted))
-                    SendbirdChat.autoBackgroundDetection = false
-                    FileUtils.selectFile(
-                        Constants.DATA_TYPE_IMAGE_AND_VIDEO,
-                        startForResultFile,
-                        this
-                    )
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.chat_menu, menu)
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        val state = viewModel.state.value
+        return when (item.itemId) {
+            R.id.delete -> {
+                AlertDialogFragment.show(
+                    supportFragmentManager,
+                    REQUEST_DELETE_CHANNEL,
+                    title = getString(R.string.delete_channel),
+                    message = getString(R.string.channel_delete_msg),
+                    positiveButton = getString(R.string.delete),
+                    negativeButton = getString(R.string.cancel),
+                )
+                true
+            }
+            R.id.leave -> {
+                AlertDialogFragment.show(
+                    supportFragmentManager,
+                    REQUEST_LEAVE_CHANNEL,
+                    title = getString(R.string.leave_channel),
+                    message = getString(R.string.channel_leave_msg),
+                    positiveButton = getString(R.string.leave),
+                    negativeButton = getString(R.string.cancel),
+                )
+                true
+            }
+            R.id.update_channel_name -> {
+                AlertDialogFragment.show(
+                    supportFragmentManager,
+                    REQUEST_UPDATE_CHANNEL_NAME,
+                    title = getString(R.string.update),
+                    input = state.channelName,
+                    positiveButton = getString(R.string.update),
+                    negativeButton = getString(R.string.cancel),
+                )
+                true
+            }
+            R.id.member_list -> {
+                startActivity(
+                    Intent(this, ChatMemberListActivity::class.java).putExtra(Constants.INTENT_KEY_CHANNEL_URL, viewModel.channelUrl)
+                )
+                true
+            }
+            R.id.invite -> {
+                // A loaded channel has the current user as a member.
+                if (state.memberIds.isEmpty()) {
+                    showToast(R.string.channel_error)
                 } else {
-                    if (shouldShowRequestPermissionRationale(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
-                        requestPermissions(
-                            arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
-                            Constants.PERMISSION_REQUEST_CODE
-                        )
-                    } else {
-                        showToast(getString(R.string.permission_denied))
-                    }
+                    selectInvitees.launch(SelectUserActivity.newInviteIntent(this, state.memberIds))
                 }
+                true
             }
+            android.R.id.home -> {
+                finish()
+                true
+            }
+            else -> super.onOptionsItemSelected(item)
         }
     }
 
-    companion object {
-        private const val ReactionHandlerKey = "ReactionHandler"
+    private enum class MessageOption(val label: Int) {
+        DELETE(R.string.delete),
+        UPDATE(R.string.update),
+        COPY(R.string.copy),
+        RETRY(R.string.retry),
+        REACT(R.string.react),
+    }
+
+    private companion object {
+        const val REQUEST_MESSAGE_OPTIONS = "message_options"
+        const val REQUEST_FAILED_MESSAGE_OPTIONS = "failed_message_options"
+        const val REQUEST_UPDATE_MESSAGE = "update_message"
+        const val REQUEST_UPDATE_CHANNEL_NAME = "update_channel_name"
+        const val REQUEST_DELETE_CHANNEL = "delete_channel"
+        const val REQUEST_LEAVE_CHANNEL = "leave_channel"
+
+        const val EXTRA_MESSAGE_KEY = "message_key"
+        const val EXTRA_MESSAGE_TEXT = "message_text"
+        const val EXTRA_OPTIONS = "options"
+        const val EXTRA_MY_REACTIONS = "my_reactions"
+
+        const val TAG_REACT_DIALOG = "react_dialog"
+
+        /** The option at the picked index, or null when the dialog was canceled. */
+        fun Bundle.pickedOption(result: Bundle): MessageOption? {
+            val options = getStringArray(EXTRA_OPTIONS) ?: return null
+            val name = options.getOrNull(result.getInt(AlertDialogFragment.RESULT_WHICH)) ?: return null
+            return MessageOption.valueOf(name)
+        }
     }
 }

@@ -7,27 +7,32 @@ import com.sendbird.android.handler.InitResultHandler
 import com.sendbird.android.params.InitParams
 import com.sendbird.chat.module.ui.base.BaseApplication
 import com.sendbird.chat.module.ui.base.SENDBIRD_APP_ID
-import com.sendbird.chat.module.utils.changeValue
 
+/**
+ * Turns local caching on with InitParams.useCaching. The SDK then keeps the channels and messages
+ * of the current user in a database on the device. The collections of the screens show them at
+ * once and while offline, keep the pending and failed messages across app restarts, and fill in
+ * what was missed once connected. connect() also logs in with the cached user while offline.
+ */
 class CachingApplication : BaseApplication() {
 
     override fun sendbirdChatInit() {
-        val initParams = InitParams(SENDBIRD_APP_ID, applicationContext, true)
+        val initParams = InitParams(SENDBIRD_APP_ID, applicationContext, useCaching = true)
         initParams.logLevel = LogLevel.ERROR
         SendbirdChat.init(
             initParams,
             object : InitResultHandler {
-                override fun onInitFailed(e: SendbirdException) {
-                    initMutableLiveData.changeValue(true)
-                    // If useLocalCaching is true and init fails, the SDK will turn off the useLocalCaching flag so that you can still proceed with your app
-                }
+                // The database of an older SDK version is being migrated, which can take a while.
+                // onInitSucceed() or onInitFailed() follows.
+                override fun onMigrationStarted() = Unit
 
-                override fun onMigrationStarted() {
-                    // This won't be called if useLocalCaching is set to false.
+                // The SDK turns local caching off, and the app still works without it.
+                override fun onInitFailed(e: SendbirdException) {
+                    onInitFinished()
                 }
 
                 override fun onInitSucceed() {
-                    initMutableLiveData.changeValue(true)
+                    onInitFinished()
                 }
             })
     }

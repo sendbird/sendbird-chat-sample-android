@@ -3,140 +3,50 @@ package com.sendbird.chat.sample.groupchannel.bannedandmutedusers.ui.groupchanne
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import androidx.fragment.app.viewModels
 import androidx.recyclerview.widget.DividerItemDecoration
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.sendbird.android.SendbirdChat
-import com.sendbird.android.channel.GroupChannel
-import com.sendbird.android.channel.query.GroupChannelListQueryOrder
-import com.sendbird.android.channel.query.MyMemberStateFilter
-import com.sendbird.android.collection.GroupChannelCollection
-import com.sendbird.android.collection.GroupChannelContext
-import com.sendbird.android.handler.GroupChannelCollectionHandler
-import com.sendbird.android.params.GroupChannelCollectionCreateParams
-import com.sendbird.android.params.GroupChannelListQueryParams
 import com.sendbird.chat.module.ui.base.BaseFragment
 import com.sendbird.chat.module.utils.Constants
+import com.sendbird.chat.module.utils.collectWhileStarted
+import com.sendbird.chat.module.utils.doOnLastItemVisible
 import com.sendbird.chat.module.utils.showToast
-import com.sendbird.chat.sample.groupchannel.bannedandmutedusers.ui.user.SelectUserActivity
+import com.sendbird.chat.module.utils.stayAtStartOnInsert
 import com.sendbird.chat.sample.groupchannel.databinding.FragmentGroupChannelListBinding
+import com.sendbird.chat.sample.groupchannel.bannedandmutedusers.ui.user.SelectUserActivity
 
 class GroupChannelListFragment :
     BaseFragment<FragmentGroupChannelListBinding>(FragmentGroupChannelListBinding::inflate) {
-    private lateinit var adapter: GroupChannelListAdapter
-    private var groupChannelCollection: GroupChannelCollection? = null
-    private val linearLayoutManager =
-        LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
+
+    private val viewModel: GroupChannelListViewModel by viewModels()
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        init()
-        initRecyclerView()
-        createCollection()
-    }
-
-    private fun init() {
         binding.circularImageviewAddChannel.setOnClickListener {
-            val intent = Intent(context, SelectUserActivity::class.java)
-            val currentUser = SendbirdChat.currentUser
-            if (currentUser != null) {
-                intent.putExtra(Constants.INTENT_KEY_BASE_USER, arrayListOf(currentUser.userId))
-            }
-            intent.putExtra(Constants.INTENT_KEY_SELECT_USER_MODE_CREATE, true)
-            startActivity(intent)
+            startActivity(SelectUserActivity.newCreateIntent(requireContext()))
         }
-    }
 
-    private fun initRecyclerView() {
-        adapter = GroupChannelListAdapter { groupChannel ->
+        val adapter = GroupChannelListAdapter { item ->
             val intent = Intent(context, GroupChannelChatActivity::class.java)
-            intent.putExtra(Constants.INTENT_KEY_CHANNEL_URL, groupChannel.url)
-            intent.putExtra(Constants.INTENT_KEY_CHANNEL_TITLE, groupChannel.name)
+            intent.putExtra(Constants.INTENT_KEY_CHANNEL_URL, item.url)
+            intent.putExtra(Constants.INTENT_KEY_CHANNEL_TITLE, item.name)
             startActivity(intent)
         }
-        binding.recyclerviewChannel.layoutManager = linearLayoutManager
+        binding.recyclerviewChannel.layoutManager = LinearLayoutManager(requireContext())
         binding.recyclerviewChannel.itemAnimator = null
         binding.recyclerviewChannel.adapter = adapter
-        binding.recyclerviewChannel.addItemDecoration(
-            DividerItemDecoration(context, RecyclerView.VERTICAL)
-        )
-        adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
-            override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) {
-                super.onItemRangeMoved(fromPosition, toPosition, itemCount)
-                recyclerViewMoveTop()
-                adapter.notifyItemChanged(fromPosition)
-            }
+        binding.recyclerviewChannel.addItemDecoration(DividerItemDecoration(context, RecyclerView.VERTICAL))
+        binding.recyclerviewChannel.stayAtStartOnInsert()
+        binding.recyclerviewChannel.doOnLastItemVisible(viewModel::loadNext)
 
-            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) {
-                super.onItemRangeInserted(positionStart, itemCount)
-                recyclerViewMoveTop()
-            }
-        })
-        binding.recyclerviewChannel.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                super.onScrollStateChanged(recyclerView, newState)
-                if (!recyclerView.canScrollVertically(1)) {
-                    loadMore()
-                }
-            }
-        })
+        viewLifecycleOwner.collectWhileStarted(viewModel.items, adapter::submitList)
+        viewLifecycleOwner.collectWhileStarted(viewModel.toasts) { showToast(it) }
     }
 
-    private fun createCollection() {
-        val listQuery = GroupChannel.createMyGroupChannelListQuery(
-            GroupChannelListQueryParams(
-                order = GroupChannelListQueryOrder.LATEST_LAST_MESSAGE,
-                myMemberStateFilter = MyMemberStateFilter.ALL
-            )
-        )
-        val params = GroupChannelCollectionCreateParams(listQuery)
-        groupChannelCollection = SendbirdChat.createGroupChannelCollection(params).apply {
-            groupChannelCollectionHandler = (object : GroupChannelCollectionHandler {
-                override fun onChannelsAdded(
-                    context: GroupChannelContext,
-                    channels: List<GroupChannel>
-                ) {
-                    adapter.updateChannels(channels)
-                }
-
-                override fun onChannelsDeleted(
-                    context: GroupChannelContext,
-                    deletedChannelUrls: List<String>
-                ) {
-                    adapter.deleteChannels(deletedChannelUrls)
-                }
-
-                override fun onChannelsUpdated(
-                    context: GroupChannelContext,
-                    channels: List<GroupChannel>
-                ) {
-                    adapter.updateChannels(channels)
-                }
-            })
-        }
-        loadMore()
-    }
-
-    private fun loadMore() {
-        val collection = groupChannelCollection ?: return
-        if (collection.hasMore) {
-            collection.loadMore loadMoreLabel@{ channelList, e ->
-                if (e != null || channelList == null) {
-                    showToast("${e?.message}")
-                    return@loadMoreLabel
-                }
-                adapter.addChannels(channelList)
-            }
-        }
-    }
-
-    private fun recyclerViewMoveTop() {
-        if (bindingState) {
-            val firstVisiblePosition = linearLayoutManager.findFirstCompletelyVisibleItemPosition()
-            if (firstVisiblePosition == 0) {
-                binding.recyclerviewChannel.scrollToPosition(0)
-            }
-        }
+    override fun onResume() {
+        super.onResume()
+        viewModel.onScreenResumed()
     }
 }

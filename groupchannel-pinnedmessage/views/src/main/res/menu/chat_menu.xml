@@ -25,9 +25,6 @@
             <item
                 android:id="@+id/show_pinned_messages"
                 android:title="@string/show_pinned_messages" />
-            <item
-                android:id="@+id/show_all_messages"
-                android:title="@string/show_all_messages" />
         </menu>
     </item>
 </menu>

@@ -6,95 +6,44 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.isVisible
 import androidx.fragment.app.DialogFragment
-import com.sendbird.android.SendbirdChat
+import androidx.fragment.app.viewModels
+import com.sendbird.chat.module.utils.collectWhileStarted
 import com.sendbird.chat.module.utils.showToast
+import com.sendbird.chat.sample.groupchannel.R
 import com.sendbird.chat.sample.groupchannel.databinding.FragmentSnoozeBinding
-import java.util.*
+import java.util.Calendar
 
 class SnoozeFragment : DialogFragment() {
 
-    private lateinit var binding: FragmentSnoozeBinding
+    private val viewModel: SnoozeViewModel by viewModels()
 
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
-        binding = FragmentSnoozeBinding.inflate(inflater, container, false)
-        return binding.root
-    }
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        FragmentSnoozeBinding.inflate(inflater, container, false).root
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        val binding = FragmentSnoozeBinding.bind(view)
         binding.until.setIs24HourView(true)
         binding.cancel.setOnClickListener { dismiss() }
-        binding.updateSnooze.setOnClickListener { setDND() }
-        binding.deleteSnooze.setOnClickListener { cancelDND() }
-        checkForSnooze()
-    }
+        binding.updateSnooze.setOnClickListener { viewModel.snoozeUntil(binding.until.hour, binding.until.minute) }
+        binding.deleteSnooze.setOnClickListener { viewModel.stop() }
 
-    private fun checkForSnooze() {
-        SendbirdChat.getSnoozePeriod { isSnoozeOn, startTs, endTs, e ->
-            if (e != null) {
-                e.printStackTrace()
-                showToast("Failed to get snooze")
-                return@getSnoozePeriod
-            }
-            if (isSnoozeOn) {
-                loadSnooze(endTs)
-            } else {
-                setNoSnooze()
-            }
+        viewLifecycleOwner.collectWhileStarted(viewModel.state) { state ->
+            val isLoaded = state.isSet != null
+            binding.updateSnooze.setText(if (state.isSet == true) R.string.update else R.string.set)
+            binding.updateSnooze.isEnabled = isLoaded && !state.isBusy
+            binding.deleteSnooze.isVisible = state.isSet == true
+            binding.deleteSnooze.isEnabled = !state.isBusy
         }
-    }
-
-    private fun loadSnooze(endTs: Long) {
-        val dateTime = Date(endTs)
-        val calendar = Calendar.getInstance().apply {
-            time = dateTime
+        viewLifecycleOwner.collectWhileStarted(viewModel.loadedEnd) { endTs ->
+            val end = Calendar.getInstance().apply { timeInMillis = endTs }
+            binding.until.hour = end.get(Calendar.HOUR_OF_DAY)
+            binding.until.minute = end.get(Calendar.MINUTE)
         }
-        with(binding) {
-            until.apply {
-                hour = calendar.get(Calendar.HOUR_OF_DAY)
-                minute = calendar.get(Calendar.MINUTE)
-            }
-            updateSnooze.isVisible = true
-            deleteSnooze.isVisible = true
-        }
-    }
-
-    private fun setNoSnooze() {
-        binding.updateSnooze.text = "Set"
-        binding.deleteSnooze.isVisible = false
-    }
-
-    private fun setDND() {
-        val startTime = System.currentTimeMillis()
-        val endTime = binding.until.let {
-            val calendar = Calendar.getInstance().apply {
-                set(Calendar.HOUR_OF_DAY, it.hour)
-                set(Calendar.MINUTE, it.minute)
-            }
-            calendar.time.time
-        }
-        SendbirdChat.setSnoozePeriod(true, startTime, endTime) { e ->
-            if (e != null) {
-                e.printStackTrace()
-                showToast("Failed to do operation")
-                return@setSnoozePeriod
-            }
-            showToast("DND setup")
-            dismiss()
-        }
-
-    }
-
-    private fun cancelDND() {
-        SendbirdChat.setSnoozePeriod(false, System.currentTimeMillis(), System.currentTimeMillis() + 100) { e ->
-            if (e != null) {
-                e.printStackTrace()
-                showToast("Failed to do operation")
-                return@setSnoozePeriod
-            }
-            showToast("Snooze canceled")
+        viewLifecycleOwner.collectWhileStarted(viewModel.toasts) { showToast(it) }
+        viewLifecycleOwner.collectWhileStarted(viewModel.done) { message ->
+            showToast(message)
             dismiss()
         }
     }
-
 }

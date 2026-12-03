@@ -24,4 +24,9 @@
                 android:title="@string/invite_members" />
         </menu>
     </item>
+    <item
+        android:id="@+id/freeze"
+        android:title="@string/freeze"
+        android:visible="false"
+        app:showAsAction="never" />
 </menu>

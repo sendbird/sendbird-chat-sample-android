@@ -2,108 +2,53 @@ package com.sendbird.chat.sample.groupchannel.operators.ui.user
 
 import android.os.Bundle
 import android.view.MenuItem
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.DividerItemDecoration
 import androidx.recyclerview.widget.RecyclerView
-import com.sendbird.android.channel.GroupChannel
-import com.sendbird.android.user.User
-import com.sendbird.android.user.query.OperatorListQuery
-import com.sendbird.chat.module.utils.Constants
+import com.sendbird.chat.module.utils.collectWhileStarted
+import com.sendbird.chat.module.utils.doOnLastItemVisible
+import com.sendbird.chat.module.utils.setUpEdgeToEdge
 import com.sendbird.chat.module.utils.showToast
 import com.sendbird.chat.sample.groupchannel.operators.R
 import com.sendbird.chat.sample.groupchannel.operators.databinding.ActivityChatMemberListBinding
+import kotlinx.coroutines.launch
 
 class ChatMemberListActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityChatMemberListBinding
-    private lateinit var adapter: ChatMemberListAdapter
-    private var currentChannel: GroupChannel? = null
-    private var channelUrl: String? = null
+    private val viewModel: MemberListViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivityChatMemberListBinding.inflate(layoutInflater)
+        val binding = ActivityChatMemberListBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        setUpEdgeToEdge()
 
-        channelUrl = intent.getStringExtra(Constants.INTENT_KEY_CHANNEL_URL)
-        init()
-        initRecyclerView()
-        getGroupChannel()
-    }
-
-    private fun init() {
-        binding.toolbar.title = getString(R.string.members_list)
+        binding.toolbar.title = getString(R.string.operators)
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.setDisplayShowHomeEnabled(true)
-    }
 
-    private fun initRecyclerView() {
-        adapter = ChatMemberListAdapter { _, _ -> }
+        val adapter = ChatMemberListAdapter()
         binding.recyclerviewMember.adapter = adapter
-        binding.recyclerviewMember.addItemDecoration(
-            DividerItemDecoration(
-                this,
-                RecyclerView.VERTICAL
-            )
-        )
-    }
+        binding.recyclerviewMember.addItemDecoration(DividerItemDecoration(this, RecyclerView.VERTICAL))
+        binding.recyclerviewMember.doOnLastItemVisible(viewModel::loadNext)
 
-    private fun getGroupChannel() {
-        val url = channelUrl
-        if (url.isNullOrBlank()) {
-            showToast(getString(R.string.channel_url_error))
-            return
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.keepUpdated() }
         }
-        GroupChannel.getChannel(url) { groupChannel, e ->
-            if (e != null) {
-                showToast("${e.message}")
-                finish()
-                return@getChannel
-            }
-            if (groupChannel != null) {
-                currentChannel = groupChannel
-                getOperators()
-            }
-        }
-    }
-
-    private fun getOperators() {
-        val channel = currentChannel ?: return
-        val query = channel.createOperatorListQuery()
-        val operators = mutableListOf<User>()
-        getOperators(query, operators) {
-            adapter.submitList(operators)
-        }
-    }
-
-    private fun getOperators(query: OperatorListQuery, operators: MutableList<User>, onQueryFinished: () -> Unit) {
-        query.getOperators internal@{
-            if (it.isEmpty()) {
-                onQueryFinished.invoke()
-                return@internal
-            }
-            operators.addAll(it)
-            getOperators(query, operators, onQueryFinished)
-        }
-    }
-
-    private fun OperatorListQuery.getOperators(onOperatorsReceived: (List<User>) -> Unit) {
-        if (hasNext) {
-            next { result, exception ->
-                if (exception != null) {
-                    exception.printStackTrace()
-                    onOperatorsReceived(emptyList())
-                    return@next
+        collectWhileStarted(viewModel.items, adapter::submitList)
+        collectWhileStarted(viewModel.toasts) { showToast(it) }
+        collectWhileStarted(viewModel.events) { event ->
+            when (event) {
+                is MemberListEvent.Close -> {
+                    showToast(event.error)
+                    finish()
                 }
-                if (result == null) {
-                    onOperatorsReceived(emptyList())
-                    return@next
-                }
-                onOperatorsReceived(result)
             }
-            return
         }
-        onOperatorsReceived(emptyList())
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {

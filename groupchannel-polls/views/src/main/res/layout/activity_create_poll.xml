@@ -50,7 +50,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
-                android:text="Add option" />
+                android:text="@string/add_option" />
         </LinearLayout>
     </ScrollView>
 
@@ -65,7 +65,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Close at" />
+            android:text="@string/close_at" />
 
         <TextView
             android:id="@+id/et_close_at"

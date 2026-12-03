@@ -1,56 +1,58 @@
 package com.sendbird.chat.sample.groupchannel.pushtranslations.ui
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
+import android.Manifest
+import android.app.PendingIntent
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
-import android.graphics.Color
 import android.os.Build
+import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.toColorInt
+import com.sendbird.chat.module.R as CommonR
 import com.sendbird.chat.sample.groupchannel.pushtranslations.R
 
+private const val CHANNEL_ID = "channel_id"
+private const val NOTIFICATION_ID = 1
 
-private const val ChannelId = "channel_id"
-private const val NotificationId = 1
+fun createNotificationChannel(context: Context) {
+    val channel = NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+        .setName(context.getString(R.string.channel_name))
+        .setDescription(context.getString(R.string.channel_description))
+        .build()
+    NotificationManagerCompat.from(context).createNotificationChannel(channel)
+}
 
-fun sendNotification(
-    context: Context,
-    messageTitle: String,
-    messageBody: String,
-    channelUrl: String
-) {
-
-    val notification = NotificationCompat.Builder(context, channelUrl)
-        .setSmallIcon(R.drawable.ic_logo_symbol)
-        .setColor(Color.parseColor("#7469C4")) // small icon background color
-        .setLargeIcon(BitmapFactory.decodeResource(context.resources, R.drawable.ic_logo_horizontal))
+/** A tap opens the app. Each channel shows its latest message, so messages of other channels stay. */
+fun sendNotification(context: Context, channelUrl: String, messageTitle: String?, messageBody: String) {
+    // From Android 13 the user grants this permission. MainActivity asks for it.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    ) {
+        return
+    }
+    val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+    val pendingIntent = launchIntent?.let {
+        PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+    val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        .setSmallIcon(CommonR.drawable.ic_logo_symbol)
+        .setColor("#7469C4".toColorInt())
+        .setLargeIcon(BitmapFactory.decodeResource(context.resources, CommonR.drawable.ic_logo_horizontal))
         .setContentTitle(messageTitle)
         .setContentText(messageBody)
+        .setContentIntent(pendingIntent)
         .setAutoCancel(true)
         .build()
-
-    context.createNotificationChannel()
-
-    with(NotificationManagerCompat.from(context)) {
-        notify(NotificationId, notification)
+    try {
+        NotificationManagerCompat.from(context).notify(channelUrl, NOTIFICATION_ID, notification)
+    } catch (e: SecurityException) {
+        // The user revoked the notification permission after the check above.
     }
 }
 
-
-private fun Context.createNotificationChannel() {
-    // Create the NotificationChannel, but only on API 26+ because
-    // the NotificationChannel class is new and not in the support library
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val name = getString(R.string.channel_name)
-        val descriptionText = getString(R.string.channel_description)
-        val importance = NotificationManager.IMPORTANCE_DEFAULT
-        val channel = NotificationChannel(ChannelId, name, importance).apply {
-            description = descriptionText
-        }
-        // Register the channel with the system
-        val notificationManager: NotificationManager =
-            getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.createNotificationChannel(channel)
-    }
+fun cancelNotifications(context: Context) {
+    NotificationManagerCompat.from(context).cancelAll()
 }

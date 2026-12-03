@@ -2,65 +2,48 @@ package com.sendbird.chat.sample.groupchannel.file.ui.user
 
 import android.os.Bundle
 import android.view.MenuItem
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.DividerItemDecoration
 import androidx.recyclerview.widget.RecyclerView
-import com.sendbird.android.channel.GroupChannel
-import com.sendbird.chat.module.utils.Constants
+import com.sendbird.chat.module.utils.collectWhileStarted
+import com.sendbird.chat.module.utils.setUpEdgeToEdge
 import com.sendbird.chat.module.utils.showToast
 import com.sendbird.chat.sample.groupchannel.file.R
 import com.sendbird.chat.sample.groupchannel.file.databinding.ActivityChatMemberListBinding
+import kotlinx.coroutines.launch
 
 class ChatMemberListActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityChatMemberListBinding
-    private lateinit var adapter: ChatMemberListAdapter
-    private var currentChannel: GroupChannel? = null
-    private var channelUrl: String? = null
+    private val viewModel: MemberListViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivityChatMemberListBinding.inflate(layoutInflater)
+        val binding = ActivityChatMemberListBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        setUpEdgeToEdge()
 
-        channelUrl = intent.getStringExtra(Constants.INTENT_KEY_CHANNEL_URL)
-        init()
-        initRecyclerView()
-        getGroupChannel()
-    }
-
-    private fun init() {
         binding.toolbar.title = getString(R.string.members_list)
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.setDisplayShowHomeEnabled(true)
-    }
 
-    private fun initRecyclerView() {
-        adapter = ChatMemberListAdapter { _, _ -> }
+        val adapter = ChatMemberListAdapter()
         binding.recyclerviewMember.adapter = adapter
-        binding.recyclerviewMember.addItemDecoration(
-            DividerItemDecoration(
-                this,
-                RecyclerView.VERTICAL
-            )
-        )
-    }
+        binding.recyclerviewMember.addItemDecoration(DividerItemDecoration(this, RecyclerView.VERTICAL))
 
-    private fun getGroupChannel() {
-        val url = channelUrl
-        if (url.isNullOrBlank()) {
-            showToast(getString(R.string.channel_url_error))
-            return
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.keepUpdated() }
         }
-        GroupChannel.getChannel(url) { groupChannel, e ->
-            if (e != null) {
-                showToast("${e.message}")
-                finish()
-                return@getChannel
-            }
-            if (groupChannel != null) {
-                currentChannel = groupChannel
-                adapter.submitList(groupChannel.members)
+        collectWhileStarted(viewModel.items, adapter::submitList)
+        collectWhileStarted(viewModel.events) { event ->
+            when (event) {
+                is MemberListEvent.Close -> {
+                    showToast(event.error)
+                    finish()
+                }
             }
         }
     }

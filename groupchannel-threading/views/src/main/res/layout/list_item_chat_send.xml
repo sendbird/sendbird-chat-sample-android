@@ -53,7 +53,7 @@
         app:layout_constraintBottom_toTopOf="@+id/chat_bubble_send"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/date_tag_view"
-        tools:text="message replayed"
+        tools:text="message replied to"
         tools:visibility="visible" />
 
     <TextView
@@ -64,7 +64,7 @@
         android:paddingTop="5dp"
         android:paddingEnd="5dp"
         android:textSize="11sp"
-        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintBottom_toBottomOf="@+id/chat_bubble_send"
         app:layout_constraintEnd_toStartOf="@+id/chat_bubble_send"
         app:layout_constraintHorizontal_bias="1"
         app:layout_constraintHorizontal_chainStyle="packed"
@@ -83,5 +83,19 @@
         app:layout_constraintTop_toBottomOf="@+id/parent_text"
         app:layout_goneMarginStart="20dp"
         app:layout_goneMarginTop="5dp" />
+
+    <TextView
+        android:id="@+id/textview_replies"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="5dp"
+        android:padding="5dp"
+        android:textColor="@color/colorPrimary"
+        android:textSize="12sp"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/chat_bubble_send"
+        tools:text="2 replies"
+        tools:visibility="visible" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

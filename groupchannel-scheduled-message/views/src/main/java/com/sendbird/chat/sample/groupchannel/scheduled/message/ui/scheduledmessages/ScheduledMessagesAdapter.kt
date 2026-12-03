@@ -2,137 +2,72 @@ package com.sendbird.chat.sample.groupchannel.scheduled.message.ui.scheduledmess
 
 import android.view.LayoutInflater
 import android.view.ViewGroup
-import android.widget.TextView
-import androidx.appcompat.widget.PopupMenu
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import com.sendbird.android.message.BaseMessage
-import com.sendbird.android.message.FileMessage
-import com.sendbird.android.message.UserMessage
-import com.sendbird.chat.module.ui.ChatBubbleImageSendView
-import com.sendbird.chat.module.ui.ChatBubbleSendView
-import com.sendbird.chat.sample.groupchannel.R
+import androidx.viewbinding.ViewBinding
+import com.sendbird.chat.module.utils.toDate
+import com.sendbird.chat.module.utils.toTime
 import com.sendbird.chat.sample.groupchannel.databinding.ListItemChatImageScheduleBinding
 import com.sendbird.chat.sample.groupchannel.databinding.ListItemChatScheduledBinding
-import java.util.*
-import kotlin.properties.Delegates
 
 class ScheduledMessagesAdapter(
-    private val sendNow: (BaseMessage) -> Unit,
-    private val cancel: (BaseMessage) -> Unit,
-    private val reschedule: (BaseMessage) -> Unit
-) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+    private val onItemClick: (ScheduledMessageItem) -> Unit,
+) : ListAdapter<ScheduledMessageItem, ScheduledMessagesAdapter.BaseViewHolder>(DIFF_CALLBACK) {
 
-    var messages: List<BaseMessage> by Delegates.observable(emptyList()) { _, _, _ -> notifyDataSetChanged() }
+    override fun getItemViewType(position: Int): Int = if (getItem(position).isImage) TYPE_IMAGE else TYPE_TEXT
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-        return if (viewType == ITEM_MESSAGE) {
-            UserMessageViewHolder(
-                ListItemChatScheduledBinding.inflate(
-                    LayoutInflater.from(parent.context),
-                    parent,
-                    false
-                )
-            )
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): BaseViewHolder {
+        val inflater = LayoutInflater.from(parent.context)
+        return if (viewType == TYPE_IMAGE) {
+            ImageViewHolder(ListItemChatImageScheduleBinding.inflate(inflater, parent, false))
         } else {
-            FileMessageViewHolder(
-                ListItemChatImageScheduleBinding.inflate(
-                    LayoutInflater.from(parent.context),
-                    parent,
-                    false
-                )
-            )
+            TextViewHolder(ListItemChatScheduledBinding.inflate(inflater, parent, false))
         }
     }
 
-    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-        if (holder is UserMessageViewHolder) {
-            holder.bindMessage(
-                message = messages[position] as UserMessage,
-                sendNow,
-                cancel,
-                reschedule
-            )
-        } else if (holder is FileMessageViewHolder) {
-            holder.bindMessage(
-                message = messages[position] as FileMessage,
-                sendNow,
-                cancel,
-                reschedule
-            )
-        }
+    override fun onBindViewHolder(holder: BaseViewHolder, position: Int) {
+        holder.bind(getItem(position))
     }
 
-    override fun getItemViewType(position: Int): Int {
-        return if (messages[position] is UserMessage) ITEM_MESSAGE else ITEM_FILE
-    }
-
-    override fun getItemCount(): Int = messages.size
-
-    class UserMessageViewHolder(binding: ListItemChatScheduledBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-        private val sendView: ChatBubbleSendView = binding.chatBubbleSend
-        private val scheduledTime: TextView = binding.textviewTime
-        fun bindMessage(
-            message: UserMessage,
-            sendNow: (BaseMessage) -> Unit,
-            cancel: (BaseMessage) -> Unit,
-            reschedule: (BaseMessage) -> Unit
-        ) {
-            sendView.setText(message.message)
-            scheduledTime.text =
-                message.scheduledInfo?.scheduledAt?.let { Date(it).toString() } ?: ""
-
-            itemView.setOnClickListener { anchor ->
-                PopupMenu(anchor.context, anchor).apply {
-                    menuInflater.inflate(R.menu.scheduled_message_menu, menu)
-                    setOnMenuItemClickListener {
-                        when (it.itemId) {
-                            R.id.send_now -> sendNow(message)
-                            R.id.cancel -> cancel(message)
-                            R.id.reschedule -> reschedule(message)
-                        }
-                        true
-                    }
-                    show()
-                }
+    abstract inner class BaseViewHolder(binding: ViewBinding) : RecyclerView.ViewHolder(binding.root) {
+        init {
+            itemView.setOnClickListener {
+                // NO_POSITION during a layout pass, or after the row was removed.
+                val position = bindingAdapterPosition
+                if (position == RecyclerView.NO_POSITION) return@setOnClickListener
+                onItemClick(getItem(position))
             }
         }
+
+        abstract fun bind(item: ScheduledMessageItem)
     }
 
-    class FileMessageViewHolder(binding: ListItemChatImageScheduleBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-        private val sendView: ChatBubbleImageSendView = binding.chatBubbleImageSend
-        private val scheduledTime: TextView = binding.textviewTime
-
-        fun bindMessage(
-            message: FileMessage,
-            sendNow: (BaseMessage) -> Unit,
-            cancel: (BaseMessage) -> Unit,
-            reschedule: (BaseMessage) -> Unit
-        ) {
-            sendView.setImageUrl(message.url, message.plainUrl)
-            scheduledTime.text =
-                message.scheduledInfo?.scheduledAt?.let { Date(it).toString() } ?: ""
-
-            itemView.setOnClickListener { anchor ->
-                PopupMenu(anchor.context, anchor).apply {
-                    menuInflater.inflate(R.menu.scheduled_message_menu, menu)
-                    setOnMenuItemClickListener {
-                        when (it.itemId) {
-                            R.id.send_now -> sendNow(message)
-                            R.id.cancel -> cancel(message)
-                            R.id.reschedule -> reschedule(message)
-                        }
-                        true
-                    }
-                    show()
-                }
-            }
+    inner class TextViewHolder(private val binding: ListItemChatScheduledBinding) : BaseViewHolder(binding) {
+        override fun bind(item: ScheduledMessageItem) {
+            binding.chatBubbleSend.setText(item.text)
+            binding.textviewTime.text = item.scheduledAt.toDateTime()
         }
     }
 
-    companion object {
-        private const val ITEM_MESSAGE = 0
-        private const val ITEM_FILE = 1
+    inner class ImageViewHolder(private val binding: ListItemChatImageScheduleBinding) : BaseViewHolder(binding) {
+        override fun bind(item: ScheduledMessageItem) {
+            binding.chatBubbleImageSend.setImageUrl(item.imageUrl, item.imageCacheKey)
+            binding.textviewTime.text = item.scheduledAt.toDateTime()
+        }
+    }
+
+    private companion object {
+        const val TYPE_TEXT = 0
+        const val TYPE_IMAGE = 1
+
+        fun Long.toDateTime(): String = "${toDate()} ${toTime()}"
+
+        val DIFF_CALLBACK = object : DiffUtil.ItemCallback<ScheduledMessageItem>() {
+            override fun areItemsTheSame(oldItem: ScheduledMessageItem, newItem: ScheduledMessageItem) =
+                oldItem.scheduledMessageId == newItem.scheduledMessageId
+
+            override fun areContentsTheSame(oldItem: ScheduledMessageItem, newItem: ScheduledMessageItem) = oldItem == newItem
+        }
     }
 }

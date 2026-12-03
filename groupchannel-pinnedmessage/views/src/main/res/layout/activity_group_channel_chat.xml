@@ -22,7 +22,7 @@
         app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
         app:layout_constraintBottom_toTopOf="@+id/chat_input_view"
         app:layout_constraintTop_toBottomOf="@+id/toolbar"
-        app:stackFromEnd="true" />
+        app:reverseLayout="true" />
 
     <com.sendbird.chat.module.ui.ChatInputView
         android:id="@+id/chat_input_view"
@@ -37,6 +37,7 @@
         android:layout_height="wrap_content"
         android:layout_margin="10dp"
         android:background="#10DDDDDD"
+        android:visibility="gone"
         app:layout_constraintTop_toBottomOf="@id/toolbar">
 
         <androidx.constraintlayout.widget.ConstraintLayout
@@ -59,9 +60,13 @@
                 android:id="@+id/last_pinned_message"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                app:layout_constraintTop_toTopOf="@id/iv_pin"
-                app:layout_constraintStart_toEndOf="@id/iv_pin"
                 android:layout_marginStart="8dp"
+                android:layout_marginEnd="8dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                app:layout_constraintEnd_toStartOf="@id/close_last_pinned_message"
+                app:layout_constraintStart_toEndOf="@id/iv_pin"
+                app:layout_constraintTop_toTopOf="@id/iv_pin"
                 tools:text="Yahoooooooooooo" />
 
             <ImageButton
@@ -69,6 +74,7 @@
                 style="@style/Widget.Material3.Button.IconButton"
                 android:layout_width="20dp"
                 android:layout_height="20dp"
+                android:contentDescription="@string/close"
                 android:src="@drawable/ic_baseline_close_24"
                 app:layout_constraintBottom_toBottomOf="@id/last_pinned_message"
                 app:layout_constraintEnd_toEndOf="parent"

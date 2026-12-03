@@ -27,6 +27,17 @@
         app:layout_constraintTop_toTopOf="@+id/chat_bubble_image_send" />
 
     <TextView
+        android:id="@+id/textview_upload_progress"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="5dp"
+        android:textSize="10sp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@+id/progress_image_send"
+        app:layout_constraintEnd_toStartOf="@+id/progress_image_send"
+        app:layout_constraintTop_toTopOf="@+id/progress_image_send" />
+
+    <TextView
         android:id="@+id/textview_time"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

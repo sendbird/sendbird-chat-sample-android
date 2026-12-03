@@ -6,28 +6,12 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
-import com.sendbird.android.user.User
 import com.sendbird.chat.sample.groupchannel.R
 import com.sendbird.chat.sample.groupchannel.databinding.ListItemMemberBinding
 
 class ChatMemberListAdapter(
-    private val listener: OnItemClickListener?
-) : ListAdapter<User, ChatMemberListAdapter.ChatMembersListViewHolder>(diffCallback) {
-    fun interface OnItemClickListener {
-        fun onItemClick(member: User, position: Int)
-    }
-
-    companion object {
-        val diffCallback = object : DiffUtil.ItemCallback<User>() {
-            override fun areItemsTheSame(oldItem: User, newItem: User): Boolean {
-                return oldItem.userId == newItem.userId
-            }
-
-            override fun areContentsTheSame(oldItem: User, newItem: User): Boolean {
-                return oldItem.nickname == oldItem.nickname && oldItem.plainProfileImageUrl == newItem.plainProfileImageUrl
-            }
-        }
-    }
+    private val onItemClick: ((MemberItem) -> Unit)? = null,
+) : ListAdapter<MemberItem, ChatMemberListAdapter.ChatMembersListViewHolder>(DIFF_CALLBACK) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = ChatMembersListViewHolder(
         ListItemMemberBinding.inflate(LayoutInflater.from(parent.context), parent, false)
@@ -40,30 +24,36 @@ class ChatMemberListAdapter(
     inner class ChatMembersListViewHolder(private val binding: ListItemMemberBinding) :
         RecyclerView.ViewHolder(binding.root) {
         init {
-            itemView.setOnClickListener {
-                listener?.onItemClick(
-                    getItem(adapterPosition),
-                    adapterPosition
-                )
+            if (onItemClick != null) {
+                itemView.setOnClickListener {
+                    val position = bindingAdapterPosition
+                    if (position == RecyclerView.NO_POSITION) return@setOnClickListener
+                    onItemClick.invoke(getItem(position))
+                }
             }
         }
 
-        fun bind(member: User) {
+        fun bind(item: MemberItem) {
             binding.imageviewProfile.clipToOutline = true
-            if (member.profileUrl.isEmpty()) {
+            if (item.profileUrl.isEmpty()) {
                 binding.imageviewProfile.load(R.drawable.ic_baseline_person_24) {
                     crossfade(true)
                 }
             } else {
-                binding.imageviewProfile.load(member.profileUrl) {
+                binding.imageviewProfile.load(item.profileUrl) {
                     crossfade(true)
-                    memoryCacheKey(member.plainProfileImageUrl)
+                    memoryCacheKey(item.profileCacheKey)
                 }
             }
-            binding.textviewName.text = member.nickname.ifBlank { member.userId }
-            if (member.connectionStatus == User.ConnectionStatus.ONLINE) {
-                binding.textviewName.append(" (Online)")
-            }
+            binding.textviewName.text = item.name
+            if (item.isOnline) binding.textviewName.append(" (Online)")
+        }
+    }
+
+    private companion object {
+        val DIFF_CALLBACK = object : DiffUtil.ItemCallback<MemberItem>() {
+            override fun areItemsTheSame(oldItem: MemberItem, newItem: MemberItem) = oldItem.userId == newItem.userId
+            override fun areContentsTheSame(oldItem: MemberItem, newItem: MemberItem) = oldItem == newItem
         }
     }
 }

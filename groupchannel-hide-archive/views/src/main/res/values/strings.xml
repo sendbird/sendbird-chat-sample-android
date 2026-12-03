@@ -19,17 +19,13 @@
 
     <string name="update_channel_name">Update Channel Name</string>
 
-    <!--  msg  -->
     <string name="enter_message_msg">Please enter your message</string>
     <string name="select_user_msg">Please select user</string>
     <string name="channel_delete_msg">Cannot be recovered</string>
     <string name="channel_leave_msg">You need an invitation to re-enter</string>
     <string name="channel_deleted_event_msg">This channel has been deleted.</string>
     <string name="message_collection_init_msg">Message Collection is initializing.</string>
-    <string name="permission_granted">Permission granted</string>
-    <string name="permission_denied">Permission Denied</string>
 
-    <!--  error  -->
     <string name="file_transfer_error">error: File transfer failure</string>
     <string name="channel_url_error">error: Channel url null</string>
     <string name="channel_error">error: Channel null</string>
@@ -38,4 +34,5 @@
     <string name="archived_channel">Archived channels</string>
     <string name="normal_channel">Normal channels</string>
     <string name="unarchive">Unarchive</string>
+    <string name="archived_title">%1$s (Archived)</string>
 </resources>

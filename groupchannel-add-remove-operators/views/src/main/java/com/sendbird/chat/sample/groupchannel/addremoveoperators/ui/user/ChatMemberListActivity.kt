@@ -2,110 +2,82 @@ package com.sendbird.chat.sample.groupchannel.addremoveoperators.ui.user
 
 import android.os.Bundle
 import android.view.MenuItem
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.DividerItemDecoration
 import androidx.recyclerview.widget.RecyclerView
-import com.sendbird.android.channel.GroupChannel
-import com.sendbird.android.channel.Role
-import com.sendbird.android.params.MemberListQueryParams
-import com.sendbird.android.user.Member
-import com.sendbird.chat.module.utils.Constants
+import com.sendbird.chat.module.ui.AlertDialogFragment
+import com.sendbird.chat.module.utils.ProgressIndicator
+import com.sendbird.chat.module.utils.collectWhileStarted
+import com.sendbird.chat.module.utils.setUpEdgeToEdge
 import com.sendbird.chat.module.utils.showToast
 import com.sendbird.chat.sample.groupchannel.addremoveoperators.R
 import com.sendbird.chat.sample.groupchannel.addremoveoperators.databinding.ActivityChatMemberListBinding
+import kotlinx.coroutines.launch
 
 class ChatMemberListActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityChatMemberListBinding
-    private lateinit var adapter: ChatMemberListAdapter
-    private var currentChannel: GroupChannel? = null
-    private var channelUrl: String? = null
+    private val viewModel: MemberListViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivityChatMemberListBinding.inflate(layoutInflater)
+        val binding = ActivityChatMemberListBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        setUpEdgeToEdge()
 
-        channelUrl = intent.getStringExtra(Constants.INTENT_KEY_CHANNEL_URL)
-        init()
-        initRecyclerView()
-        getGroupChannel()
-    }
-
-    private fun init() {
         binding.toolbar.title = getString(R.string.members_list)
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.setDisplayShowHomeEnabled(true)
-    }
 
-    private fun initRecyclerView() {
-        adapter = ChatMemberListAdapter { member, _ -> changeMemberOperatorStatus(member) }
+        val adapter = ChatMemberListAdapter(onItemClick = ::showOperatorOption)
         binding.recyclerviewMember.adapter = adapter
-        binding.recyclerviewMember.addItemDecoration(
-            DividerItemDecoration(
-                this,
-                RecyclerView.VERTICAL
-            )
+        binding.recyclerviewMember.addItemDecoration(DividerItemDecoration(this, RecyclerView.VERTICAL))
+
+        // Set in onCreate(), so that a dialog restored after a recreation still reaches the view model.
+        supportFragmentManager.setFragmentResultListener(REQUEST_OPERATOR_OPTION, this) { _, result ->
+            // The dialog has a single item, so any pick other than a cancel is that item.
+            if (result.getInt(AlertDialogFragment.RESULT_WHICH) == AlertDialogFragment.CANCELED) return@setFragmentResultListener
+            val extras = result.getBundle(AlertDialogFragment.RESULT_EXTRAS) ?: return@setFragmentResultListener
+            val userId = extras.getString(EXTRA_USER_ID) ?: return@setFragmentResultListener
+            viewModel.setOperator(userId, isOperator = extras.getBoolean(EXTRA_MAKE_OPERATOR))
+        }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.keepUpdated() }
+        }
+        val progress = ProgressIndicator(this)
+        collectWhileStarted(viewModel.items, adapter::submitList)
+        collectWhileStarted(viewModel.isBusy, progress::setShowing)
+        collectWhileStarted(viewModel.toasts) { showToast(it) }
+        collectWhileStarted(viewModel.events) { event ->
+            when (event) {
+                is MemberListEvent.Close -> {
+                    showToast(event.error)
+                    finish()
+                }
+            }
+        }
+    }
+
+    private fun showOperatorOption(item: MemberItem) {
+        if (!viewModel.canChangeOperators()) {
+            showToast(R.string.operator_only_msg)
+            return
+        }
+        val makeOperator = !item.isOperator
+        AlertDialogFragment.show(
+            supportFragmentManager,
+            REQUEST_OPERATOR_OPTION,
+            title = item.name,
+            items = arrayOf(getString(if (makeOperator) R.string.register_operator else R.string.unregister_operator)),
+            extras = Bundle().apply {
+                putString(EXTRA_USER_ID, item.userId)
+                putBoolean(EXTRA_MAKE_OPERATOR, makeOperator)
+            },
         )
-    }
-
-    private fun changeMemberOperatorStatus(member: Member) {
-        if (member.role == Role.OPERATOR) {
-            removeOperatorRole(member)
-            return
-        }
-        addOperatorRole(member)
-    }
-
-    private fun addOperatorRole(member: Member) {
-        currentChannel?.addOperators(listOf(member.userId)) { exception ->
-            if (exception != null) {
-                showToast("${exception.message}")
-                return@addOperators
-            }
-            showToast("User made operator")
-            refreshMembers()
-        }
-    }
-
-    private fun removeOperatorRole(member: Member) {
-        currentChannel?.removeOperators(listOf(member.userId)) { exception ->
-            if (exception != null) {
-                showToast("${exception.message}")
-                return@removeOperators
-            }
-            showToast("User back to basic")
-            refreshMembers()
-        }
-    }
-
-    private fun refreshMembers() {
-        val query = currentChannel?.createMemberListQuery(MemberListQueryParams()) ?: return
-        query.next { members, exception ->
-            if (exception == null && !members.isNullOrEmpty()) {
-                adapter.submitList(members)
-            }
-        }
-
-    }
-
-    private fun getGroupChannel() {
-        val url = channelUrl
-        if (url.isNullOrBlank()) {
-            showToast(getString(R.string.channel_url_error))
-            return
-        }
-        GroupChannel.getChannel(url) { groupChannel, e ->
-            if (e != null) {
-                showToast("${e.message}")
-                finish()
-                return@getChannel
-            }
-            if (groupChannel != null) {
-                currentChannel = groupChannel
-                adapter.submitList(groupChannel.members)
-            }
-        }
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
@@ -116,5 +88,11 @@ class ChatMemberListActivity : AppCompatActivity() {
             }
             else -> super.onOptionsItemSelected(item)
         }
+    }
+
+    private companion object {
+        const val REQUEST_OPERATOR_OPTION = "operator_option"
+        const val EXTRA_USER_ID = "user_id"
+        const val EXTRA_MAKE_OPERATOR = "make_operator"
     }
 }

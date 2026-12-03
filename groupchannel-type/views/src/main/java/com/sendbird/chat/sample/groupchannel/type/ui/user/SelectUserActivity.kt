@@ -1,98 +1,87 @@
 package com.sendbird.chat.sample.groupchannel.type.ui.user
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.DividerItemDecoration
 import androidx.recyclerview.widget.RecyclerView
 import com.sendbird.android.SendbirdChat
-import com.sendbird.android.channel.GroupChannel
-import com.sendbird.android.params.ApplicationUserListQueryParams
-import com.sendbird.android.params.GroupChannelCreateParams
+import com.sendbird.chat.module.ui.AlertDialogFragment
 import com.sendbird.chat.module.utils.Constants
+import com.sendbird.chat.module.utils.ProgressIndicator
+import com.sendbird.chat.module.utils.collectWhileStarted
+import com.sendbird.chat.module.utils.doOnLastItemVisible
+import com.sendbird.chat.module.utils.setUpEdgeToEdge
 import com.sendbird.chat.module.utils.showToast
 import com.sendbird.chat.sample.groupchannel.type.R
 import com.sendbird.chat.sample.groupchannel.type.databinding.ActivitySelectUserBinding
-import com.sendbird.chat.sample.groupchannel.type.ui.groupchannel.ChannelType
-import com.sendbird.chat.sample.groupchannel.type.ui.groupchannel.ChannelTypeDialog
 import com.sendbird.chat.sample.groupchannel.type.ui.groupchannel.GroupChannelChatActivity
 
-
 class SelectUserActivity : AppCompatActivity() {
-    private lateinit var binding: ActivitySelectUserBinding
-    private lateinit var adapter: SelectUserAdapter
-    private var userListQuery = SendbirdChat.createApplicationUserListQuery(
-        ApplicationUserListQueryParams()
-    )
-    private var isCreateMode = false
+    private val viewModel: SelectUserViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivitySelectUserBinding.inflate(layoutInflater)
+        val binding = ActivitySelectUserBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        setUpEdgeToEdge()
 
-        init()
-        initRecyclerView()
-        loadNextUsers()
-    }
-
-    private fun init() {
         binding.toolbar.title = getString(R.string.select_user)
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.setDisplayShowHomeEnabled(true)
-        isCreateMode = intent.getBooleanExtra(Constants.INTENT_KEY_SELECT_USER_MODE_CREATE, false)
-    }
 
-    private fun initRecyclerView() {
-        adapter = SelectUserAdapter(
-            { _, _ -> },
-            true,
-            intent.getStringArrayListExtra(Constants.INTENT_KEY_SELECT_USER),
-            intent.getStringArrayListExtra(Constants.INTENT_KEY_BASE_USER)
-        )
+        val adapter = SelectUserAdapter { item -> viewModel.toggle(item.userId) }
+        binding.recyclerviewUser.itemAnimator = null
         binding.recyclerviewUser.adapter = adapter
-        binding.recyclerviewUser.addItemDecoration(
-            DividerItemDecoration(
-                this,
-                RecyclerView.VERTICAL
-            )
-        )
-        binding.recyclerviewUser.addOnScrollListener(object :
-            RecyclerView.OnScrollListener() {
-            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                super.onScrollStateChanged(recyclerView, newState)
-                if (!recyclerView.canScrollVertically(1)) {
-                    loadNextUsers()
-                }
-            }
-        })
-    }
+        binding.recyclerviewUser.addItemDecoration(DividerItemDecoration(this, RecyclerView.VERTICAL))
+        binding.recyclerviewUser.doOnLastItemVisible(viewModel::loadNext)
 
-    private fun loadNextUsers() {
-        if (userListQuery.hasNext) {
-            userListQuery.next { users, e ->
-                if (e != null) {
-                    showToast("${e.message}")
-                    return@next
+        // Set in onCreate(), so that a dialog restored after a recreation still reaches the view model.
+        supportFragmentManager.setFragmentResultListener(REQUEST_CHANNEL_TYPE, this) { _, result ->
+            val type = ChannelType.entries.getOrNull(result.getInt(AlertDialogFragment.RESULT_WHICH)) ?: return@setFragmentResultListener
+            viewModel.create(type)
+        }
+
+        collectWhileStarted(viewModel.items, adapter::submitList)
+        collectWhileStarted(viewModel.isCreating, ProgressIndicator(this)::setShowing)
+        collectWhileStarted(viewModel.events) { event ->
+            when (event) {
+                is SelectUserEvent.ShowError -> showToast(event.text)
+                SelectUserEvent.PickChannelType -> AlertDialogFragment.show(
+                    supportFragmentManager,
+                    REQUEST_CHANNEL_TYPE,
+                    title = getString(R.string.channel_type),
+                    items = ChannelType.entries.map { getString(it.label) }.toTypedArray(),
+                )
+                is SelectUserEvent.Created -> {
+                    val intent = Intent(this, GroupChannelChatActivity::class.java)
+                    intent.putExtra(Constants.INTENT_KEY_CHANNEL_URL, event.channelUrl)
+                    intent.putExtra(Constants.INTENT_KEY_CHANNEL_TITLE, event.channelName)
+                    startActivity(intent)
+                    finish()
                 }
-                if (!users.isNullOrEmpty()) {
-                    adapter.addUsers(users)
+                is SelectUserEvent.Selected -> {
+                    setResult(RESULT_OK, Intent().putStringArrayListExtra(Constants.INTENT_KEY_SELECT_USER, ArrayList(event.userIds)))
+                    finish()
                 }
+                SelectUserEvent.Close -> finish()
             }
         }
     }
 
-    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        val item = menu.findItem(R.id.select)
-        item.title = if (isCreateMode) getString(R.string.create) else getString(R.string.select)
-        return super.onPrepareOptionsMenu(menu)
+    override fun onResume() {
+        super.onResume()
+        viewModel.onScreenResumed()
     }
 
-    override fun onCreateOptionsMenu(menu: Menu?): Boolean {
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.select_user_menu, menu)
+        menu.findItem(R.id.select).title = getString(if (viewModel.isCreateMode) R.string.create else R.string.select)
         return true
     }
 
@@ -103,62 +92,40 @@ class SelectUserActivity : AppCompatActivity() {
                 true
             }
             R.id.select -> {
-                if (isCreateMode) {
-                    createChannel()
-                } else {
-                    selectUser()
-                }
+                viewModel.confirm()
                 true
             }
             else -> super.onOptionsItemSelected(item)
         }
     }
 
-    private fun createChannel() {
-        if (adapter.selectUserIdSet.isEmpty()) {
-            showToast(R.string.select_user_msg)
-            return
-        }
-        ChannelTypeDialog().apply {
-            onChannelTypeSelected = {
-                val params = GroupChannelCreateParams()
-                    .apply {
-                        userIds = adapter.selectUserIdSet.toList()
-                    }
-                when (it) {
-                    ChannelType.PRIVATE -> {
-                        /* are private by default */
-                    }
-                    ChannelType.PUBLIC -> params.isPublic = true
-                    ChannelType.SUPER -> params.isSuper = true
-                }
-                GroupChannel.createChannel(params) createChannelLabel@{ groupChannel, e ->
-                    if (e != null) {
-                        showToast("${e.message}")
-                        return@createChannelLabel
-                    }
-                    if (groupChannel != null) {
-                        val intent = Intent(
-                            this@SelectUserActivity,
-                            GroupChannelChatActivity::class.java
-                        )
-                        intent.putExtra(Constants.INTENT_KEY_CHANNEL_URL, groupChannel.url)
-                        intent.putExtra(Constants.INTENT_KEY_CHANNEL_TITLE, groupChannel.name)
-                        startActivity(intent)
-                        finish()
-                    }
-                }
-            }
-            show(supportFragmentManager, "SELECT_TYPE")
-        }
-    }
+    companion object {
+        private const val REQUEST_CHANNEL_TYPE = "channel_type"
 
-    private fun selectUser() {
-        val intent = intent
-        val arrayList = arrayListOf<String>()
-        arrayList.addAll(adapter.selectUserIdSet)
-        intent.putExtra(Constants.INTENT_KEY_SELECT_USER, arrayList)
-        setResult(RESULT_OK, intent)
-        finish()
+        private val ChannelType.label: Int
+            get() = when (this) {
+                ChannelType.PRIVATE -> R.string.private_type
+                ChannelType.PUBLIC -> R.string.public_type
+                ChannelType.SUPER -> R.string.super_type
+                ChannelType.BROADCAST -> R.string.broadcast_type
+                ChannelType.DISTINCT -> R.string.distinct_type
+            }
+
+        /** Creates a group channel with the selected users and opens it. */
+        fun newCreateIntent(context: Context): Intent {
+            val currentUserId = SendbirdChat.currentUser?.userId
+            return Intent(context, SelectUserActivity::class.java)
+                .putExtra(Constants.INTENT_KEY_SELECT_USER_MODE_CREATE, true)
+                .putStringArrayListExtra(Constants.INTENT_KEY_BASE_USER, ArrayList(listOfNotNull(currentUserId)))
+        }
+
+        /**
+         * Returns the IDs of the selected users in [Constants.INTENT_KEY_SELECT_USER].
+         *
+         * @param memberIds Shown checked and cannot be unchecked.
+         */
+        fun newInviteIntent(context: Context, memberIds: List<String>): Intent =
+            Intent(context, SelectUserActivity::class.java)
+                .putStringArrayListExtra(Constants.INTENT_KEY_BASE_USER, ArrayList(memberIds))
     }
 }
