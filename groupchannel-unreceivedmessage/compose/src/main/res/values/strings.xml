@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Group Unreceived Message Compose</string>
+    <string name="delivery_status">Delivery status</string>
+    <string name="delivered_to_all">All members have received this message.</string>
+    <string name="no_delivery_receipts">This channel has no delivery receipts.</string>
+    <plurals name="undelivered_to_members">
+        <item quantity="one">%d member has not received this message.</item>
+        <item quantity="other">%d members have not received this message.</item>
+    </plurals>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Group User Online Compose</string>
+    <string name="status_online">Online</string>
+    <string name="status_connecting">Connecting</string>
+    <string name="status_reconnecting">Reconnecting</string>
+    <string name="status_offline">Offline</string>
+    <string name="reconnecting_banner">Connection lost. Reconnecting…</string>
+    <string name="offline_banner">You are offline.</string>
+</resources>

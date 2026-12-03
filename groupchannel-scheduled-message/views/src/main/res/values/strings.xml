@@ -1,0 +1,46 @@
+<resources>
+    <string name="app_name">Sendbird Group Chat</string>
+
+    <string name="more">More</string>
+    <string name="delete_channel">Delete Channel</string>
+    <string name="leave_channel">Leave Channel</string>
+    <string name="members_list">Members list</string>
+    <string name="invite_members">Invite Members</string>
+    <string name="select_user">Select User</string>
+    <string name="create">Create</string>
+    <string name="select">Select</string>
+    <string name="send">Send</string>
+    <string name="delete">Delete</string>
+    <string name="copy">Copy</string>
+    <string name="leave">Leave</string>
+    <string name="cancel">Cancel</string>
+    <string name="update">Update</string>
+    <string name="retry">Retry</string>
+
+    <string name="update_channel_name">Update Channel Name</string>
+
+    <string name="enter_message_msg">Please enter your message</string>
+    <string name="select_user_msg">Please select user</string>
+    <string name="channel_delete_msg">Cannot be recovered</string>
+    <string name="channel_leave_msg">You need an invitation to re-enter</string>
+    <string name="channel_deleted_event_msg">This channel has been deleted.</string>
+    <string name="message_collection_init_msg">Message Collection is initializing.</string>
+
+    <string name="file_transfer_error">error: File transfer failure</string>
+    <string name="channel_url_error">error: Channel url null</string>
+    <string name="channel_error">error: Channel null</string>
+    <string name="scheduled_messages">Scheduled messages</string>
+    <string name="scheduled_messages_title">Scheduled messages %1$s</string>
+    <string name="send_scheduled">Send scheduled</string>
+    <string name="schedule_tomorrow">Tomorrow at 9:00</string>
+    <string name="schedule_next_monday">Next Monday at 9:00</string>
+    <string name="schedule_custom">Custom time</string>
+    <string name="clear_schedule">Clear schedule</string>
+    <string name="scheduled_for">Scheduled for %1$s</string>
+    <string name="message_scheduled_msg">Message scheduled for %1$s</string>
+    <string name="schedule_too_soon_msg">The message must be scheduled at least 5 minutes in the future</string>
+    <string name="send_now">Send now</string>
+    <string name="cancel_message">Cancel message</string>
+    <string name="reschedule">Reschedule</string>
+    <string name="no_scheduled_messages">No scheduled messages</string>
+</resources>

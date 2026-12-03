@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Group Online Members Compose</string>
+    <string name="online_members">Online members</string>
+    <string name="online">Online</string>
+    <string name="last_seen">Last seen %1$s</string>
+</resources>

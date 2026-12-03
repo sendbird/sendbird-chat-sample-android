@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Group Ban Unban User Compose</string>
+    <string name="banned_users">Banned users</string>
+    <string name="ban">Ban</string>
+    <string name="unban">Unban</string>
+    <string name="ban_member">Ban from this channel</string>
+    <string name="ban_member_description">A banned user leaves the channel and can\'t join again until unbanned.</string>
+    <string name="member_banned">Banned. Unban the user to let them join again.</string>
+    <string name="only_operators_ban">Only operators can ban members.</string>
+    <string name="ban_confirm">Ban %1$s from this channel?</string>
+    <string name="ban_reason">Banned by an operator</string>
+</resources>

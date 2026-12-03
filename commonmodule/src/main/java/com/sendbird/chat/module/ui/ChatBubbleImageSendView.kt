@@ -5,6 +5,7 @@ import android.content.res.TypedArray
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.widget.FrameLayout
+import coil.dispose
 import coil.load
 import coil.size.Scale
 import coil.transform.RoundedCornersTransformation
@@ -53,21 +54,33 @@ class ChatBubbleImageSendView : FrameLayout {
         typedArray.recycle()
     }
 
+    /** @param imageFile Null shows the empty bubble, also in place of the image of a recycled row. */
     fun setImageFile(imageFile: File?) {
-        if (imageFile != null) {
-            binding.imageview.load(imageFile) {
-                crossfade(true)
-                scale(Scale.FILL)
-                transformations(RoundedCornersTransformation(25f))
-            }
+        if (imageFile == null) {
+            binding.imageview.dispose()
+            binding.imageview.setImageDrawable(null)
+            return
+        }
+        binding.imageview.load(imageFile) {
+            crossfade(true)
+            scale(Scale.FILL)
+            transformations(RoundedCornersTransformation(25f))
         }
     }
 
+    /**
+     * @param imageUrl The url of a FileMessage or Thumbnail. It carries SendbirdChat.eKey, which
+     * encrypted files need.
+     * @param cacheKey The plainUrl of the same object. Both caches use it, because the eKey in
+     * [imageUrl] can change between sessions. Empty leaves the keys to Coil.
+     */
     fun setImageUrl(imageUrl: String, cacheKey: String) {
+        val key = cacheKey.ifEmpty { null }
         binding.imageview.load(imageUrl) {
             crossfade(true)
             scale(Scale.FILL)
-            memoryCacheKey(cacheKey)
+            memoryCacheKey(key)
+            diskCacheKey(key)
             transformations(RoundedCornersTransformation(25f))
         }
     }

@@ -58,11 +58,19 @@ class ChatBubbleImageReceiveView : FrameLayout {
         typedArray.recycle()
     }
 
+    /**
+     * @param imageUrl The url of a FileMessage or Thumbnail. It carries SendbirdChat.eKey, which
+     * encrypted files need.
+     * @param cacheKey The plainUrl of the same object. Both caches use it, because the eKey in
+     * [imageUrl] can change between sessions. Empty leaves the keys to Coil.
+     */
     fun setImageUrl(imageUrl: String, cacheKey: String) {
+        val key = cacheKey.ifEmpty { null }
         binding.imageview.load(imageUrl) {
             crossfade(true)
             scale(Scale.FILL)
-            memoryCacheKey(cacheKey)
+            memoryCacheKey(key)
+            diskCacheKey(key)
             transformations(RoundedCornersTransformation(25f))
         }
     }

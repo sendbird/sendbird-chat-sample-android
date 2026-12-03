@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Group Pinned Message Compose</string>
+    <string name="pin">Pin</string>
+    <string name="unpin">Unpin</string>
+    <string name="pinned">Pinned</string>
+    <string name="pinned_messages">Pinned messages</string>
+    <string name="last_pinned_message">%1$s: %2$s</string>
+    <string name="hide_last_pinned_message">Hide the last pinned message</string>
+</resources>

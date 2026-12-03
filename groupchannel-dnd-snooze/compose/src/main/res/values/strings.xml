@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Group DND Snooze Compose</string>
+    <string name="snooze">Snooze</string>
+    <string name="snooze_until">Snooze until</string>
+    <string name="snoozed_until">Push notifications are snoozed until %1$s.</string>
+    <string name="not_snoozed">Push notifications are not snoozed.</string>
+    <string name="stop_snoozing">Stop</string>
+    <string name="close">Close</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+</resources>

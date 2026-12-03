@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Open Threading Compose</string>
+    <string name="reply">Reply</string>
+    <string name="replying_to">Replying to: %1$s</string>
+    <string name="cancel_reply">Cancel</string>
+    <string name="reply_to">Reply to: %1$s</string>
+    <string name="reply_to_unknown">Reply to a message that is not loaded</string>
+</resources>

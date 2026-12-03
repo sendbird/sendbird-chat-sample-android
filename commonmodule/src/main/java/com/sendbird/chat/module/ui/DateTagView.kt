@@ -7,7 +7,7 @@ import android.view.LayoutInflater
 import android.widget.FrameLayout
 import com.sendbird.chat.module.R
 import com.sendbird.chat.module.databinding.ViewDateTagBinding
-import com.sendbird.chat.module.utils.toDate
+import com.sendbird.chat.module.utils.toFullDate
 
 class DateTagView : FrameLayout {
 
@@ -46,6 +46,6 @@ class DateTagView : FrameLayout {
     }
 
     fun setMillisecond(millisecond: Long) {
-        binding.textviewDateTag.text = millisecond.toDate()
+        binding.textviewDateTag.text = millisecond.toFullDate()
     }
 }

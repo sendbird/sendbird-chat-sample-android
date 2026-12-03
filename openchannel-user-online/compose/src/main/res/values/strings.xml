@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Open User Online Compose</string>
+    <string name="status_online">Online</string>
+    <string name="status_connecting">Connecting</string>
+    <string name="status_offline">Offline</string>
+    <string name="connected">Connected</string>
+    <string name="reconnecting">Trying to reconnect</string>
+    <string name="disconnected">Disconnected</string>
+</resources>

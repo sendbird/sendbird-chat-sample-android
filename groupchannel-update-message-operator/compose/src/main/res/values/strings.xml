@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Group Update Message Operator Compose</string>
+    <string name="edit_as_operator">Edit as operator</string>
+    <string name="delete_as_operator">Delete as operator</string>
+    <string name="edit_message">Edit message</string>
+</resources>

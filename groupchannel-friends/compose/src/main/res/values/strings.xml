@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Group Friends Compose</string>
+    <string name="friends">Friends</string>
+    <string name="add_friends">Add friends</string>
+    <string name="add">Add</string>
+    <string name="remove">Remove</string>
+    <string name="remove_friend_confirm">Remove %1$s from your friends?</string>
+</resources>
