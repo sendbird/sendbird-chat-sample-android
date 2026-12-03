@@ -15,7 +15,7 @@
                 android:title="@string/update_channel_name" />
             <item
                 android:id="@+id/report_channel"
-                android:title="@string/report" />
+                android:title="@string/report_channel" />
         </menu>
     </item>
 </menu>

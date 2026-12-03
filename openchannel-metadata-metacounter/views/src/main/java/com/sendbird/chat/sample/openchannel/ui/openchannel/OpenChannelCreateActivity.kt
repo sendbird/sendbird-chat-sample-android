@@ -3,67 +3,46 @@ package com.sendbird.chat.sample.openchannel.ui.openchannel
 import android.content.Intent
 import android.os.Bundle
 import android.view.MenuItem
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import com.sendbird.android.SendbirdChat
-import com.sendbird.android.channel.OpenChannel
-import com.sendbird.android.params.OpenChannelCreateParams
 import com.sendbird.chat.module.utils.Constants.INTENT_KEY_CHANNEL_TITLE
 import com.sendbird.chat.module.utils.Constants.INTENT_KEY_CHANNEL_URL
+import com.sendbird.chat.module.utils.ProgressIndicator
+import com.sendbird.chat.module.utils.collectWhileStarted
+import com.sendbird.chat.module.utils.setUpEdgeToEdge
 import com.sendbird.chat.module.utils.showToast
 import com.sendbird.chat.sample.openchannel.R
 import com.sendbird.chat.sample.openchannel.databinding.ActivityOpenChannelCreateBinding
 
 class OpenChannelCreateActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityOpenChannelCreateBinding
+    private val viewModel: CreateOpenChannelViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivityOpenChannelCreateBinding.inflate(layoutInflater)
+        val binding = ActivityOpenChannelCreateBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        setUpEdgeToEdge()
 
-        init()
-    }
-
-    private fun init() {
         binding.toolbar.title = getString(R.string.open_channel_create)
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.setDisplayShowHomeEnabled(true)
 
         binding.buttonCreate.setOnClickListener {
-            val channelName = binding.tagEdittextChannelName.getText()
-            createOpenChannel(channelName)
-        }
-    }
-
-    private fun createOpenChannel(channelName: String) {
-        if (channelName.isBlank()) {
-            showToast(R.string.channel_name_enter_msg)
-            return
-        }
-        val params = OpenChannelCreateParams()
-            .apply {
-                name = channelName
-            }
-        val currentUser = SendbirdChat.currentUser
-        if (currentUser != null) {
-            params.operators = listOf(currentUser)
+            viewModel.createOpenChannel(binding.tagEdittextChannelName.getText())
         }
 
-        OpenChannel.createChannel(params) { openChannel, e ->
-            if (e != null) {
-                showToast("${e.message}")
-                return@createChannel
-            }
-            if (openChannel != null) {
-                val intent = Intent(
-                    this@OpenChannelCreateActivity,
-                    OpenChannelChatActivity::class.java
-                )
-                intent.putExtra(INTENT_KEY_CHANNEL_URL, openChannel.url)
-                intent.putExtra(INTENT_KEY_CHANNEL_TITLE, openChannel.name)
-                startActivity(intent)
-                finish()
+        collectWhileStarted(viewModel.isCreating, ProgressIndicator(this)::setShowing)
+        collectWhileStarted(viewModel.events) { event ->
+            when (event) {
+                is CreateOpenChannelEvent.ShowError -> showToast(event.text)
+                is CreateOpenChannelEvent.Created -> {
+                    val intent = Intent(this, OpenChannelChatActivity::class.java)
+                    intent.putExtra(INTENT_KEY_CHANNEL_URL, event.channelUrl)
+                    intent.putExtra(INTENT_KEY_CHANNEL_TITLE, event.channelName)
+                    startActivity(intent)
+                    finish()
+                }
             }
         }
     }

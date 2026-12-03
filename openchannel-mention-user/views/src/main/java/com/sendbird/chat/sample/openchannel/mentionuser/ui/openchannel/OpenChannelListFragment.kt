@@ -3,97 +3,52 @@ package com.sendbird.chat.sample.openchannel.mentionuser.ui.openchannel
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.DividerItemDecoration
 import androidx.recyclerview.widget.RecyclerView
-import com.sendbird.android.channel.OpenChannel
-import com.sendbird.android.channel.query.OpenChannelListQuery
-import com.sendbird.android.params.OpenChannelListQueryParams
 import com.sendbird.chat.module.ui.base.BaseFragment
 import com.sendbird.chat.module.utils.Constants.INTENT_KEY_CHANNEL_TITLE
 import com.sendbird.chat.module.utils.Constants.INTENT_KEY_CHANNEL_URL
+import com.sendbird.chat.module.utils.collectWhileStarted
+import com.sendbird.chat.module.utils.doOnLastItemVisible
 import com.sendbird.chat.module.utils.showToast
 import com.sendbird.chat.sample.openchannel.mentionuser.databinding.FragmentOpenChannelListBinding
+import kotlinx.coroutines.launch
 
 class OpenChannelListFragment :
     BaseFragment<FragmentOpenChannelListBinding>(FragmentOpenChannelListBinding::inflate) {
-    private lateinit var adapter: OpenChannelListAdapter
-    private var openChannelListQuery: OpenChannelListQuery? = null
+
+    private val viewModel: OpenChannelListViewModel by viewModels()
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        init()
-        initRecyclerView()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        createOpenChannelListQuery()
-    }
-
-    private fun init() {
         binding.circularImageviewAddChannel.setOnClickListener {
-            val intent = Intent(context, OpenChannelCreateActivity::class.java)
-            startActivity(intent)
+            startActivity(Intent(context, OpenChannelCreateActivity::class.java))
         }
-    }
 
-    private fun initRecyclerView() {
-        adapter = OpenChannelListAdapter { openChannel ->
+        val adapter = OpenChannelListAdapter { item ->
             val intent = Intent(context, OpenChannelChatActivity::class.java)
-            intent.putExtra(INTENT_KEY_CHANNEL_URL, openChannel.url)
-            intent.putExtra(INTENT_KEY_CHANNEL_TITLE, openChannel.name)
+            intent.putExtra(INTENT_KEY_CHANNEL_URL, item.url)
+            intent.putExtra(INTENT_KEY_CHANNEL_TITLE, item.name)
             startActivity(intent)
         }
-
         binding.recyclerviewOpenChannel.adapter = adapter
         binding.recyclerviewOpenChannel.itemAnimator = null
-        binding.recyclerviewOpenChannel.addItemDecoration(
-            DividerItemDecoration(
-                context,
-                RecyclerView.VERTICAL
-            )
-        )
+        binding.recyclerviewOpenChannel.addItemDecoration(DividerItemDecoration(context, RecyclerView.VERTICAL))
+        binding.recyclerviewOpenChannel.doOnLastItemVisible(viewModel::loadNext)
+        binding.swipeRefreshLayout.setOnRefreshListener(viewModel::onPullToRefresh)
 
-        binding.recyclerviewOpenChannel.addOnScrollListener(object :
-            RecyclerView.OnScrollListener() {
-            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                super.onScrollStateChanged(recyclerView, newState)
-                if (!recyclerView.canScrollVertically(1)) {
-                    if (!binding.swipeRefreshLayout.isRefreshing) {
-                        loadNextOpenChannels(false)
-                    }
-                }
-            }
-        })
-
-        binding.swipeRefreshLayout.setOnRefreshListener {
-            createOpenChannelListQuery()
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.keepUpdated() }
         }
-    }
-
-    private fun createOpenChannelListQuery() {
-        openChannelListQuery = OpenChannel.createOpenChannelListQuery(OpenChannelListQueryParams())
-        loadNextOpenChannels(true)
-    }
-
-    private fun loadNextOpenChannels(isRefresh: Boolean) {
-        val listQuery = openChannelListQuery ?: return
-        if (listQuery.hasNext) {
-            listQuery.next { openChannels, e ->
-                if (e != null) {
-                    showToast("${e.message}")
-                    return@next
-                }
-                if (!openChannels.isNullOrEmpty()) {
-                    if (isRefresh) {
-                        adapter.changeChannels(openChannels)
-                        binding.swipeRefreshLayout.isRefreshing = false
-                    } else {
-                        adapter.addChannels(openChannels)
-                    }
-                }
-            }
+        viewLifecycleOwner.collectWhileStarted(viewModel.state) { state ->
+            adapter.submitList(state.items)
+            binding.swipeRefreshLayout.isRefreshing = state.isRefreshing
         }
+        viewLifecycleOwner.collectWhileStarted(viewModel.toasts) { showToast(it) }
     }
 }

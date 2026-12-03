@@ -3,15 +3,11 @@ package com.sendbird.chat.sample.openchannel.thumbnails.ui.openchannel
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewbinding.ViewBinding
-import com.sendbird.android.SendbirdChat
-import com.sendbird.android.message.BaseMessage
-import com.sendbird.android.message.FileMessage
-import com.sendbird.android.message.SendingStatus
-import com.sendbird.chat.module.utils.ListUtils
 import com.sendbird.chat.module.utils.toTime
 import com.sendbird.chat.sample.openchannel.thumbnails.databinding.ListItemChatImageReceiveBinding
 import com.sendbird.chat.sample.openchannel.thumbnails.databinding.ListItemChatImageSendBinding
@@ -19,298 +15,101 @@ import com.sendbird.chat.sample.openchannel.thumbnails.databinding.ListItemChatR
 import com.sendbird.chat.sample.openchannel.thumbnails.databinding.ListItemChatSendBinding
 
 class OpenChannelChatAdapter(
-    private val longClickListener: OnItemLongClickListener,
-    private val failedItemClickListener: OnFailedItemClickListener
-) : ListAdapter<BaseMessage, RecyclerView.ViewHolder>(diffCallback) {
+    private val onItemLongClick: (OpenChatItem) -> Unit,
+    private val onFailedItemClick: (OpenChatItem) -> Unit,
+) : ListAdapter<OpenChatItem, OpenChannelChatAdapter.BaseViewHolder>(DIFF_CALLBACK) {
 
-    fun interface OnItemLongClickListener {
-        fun onItemLongClick(baseMessage: BaseMessage, view: View, position: Int)
-    }
+    override fun getItemViewType(position: Int): Int = getItem(position).type.ordinal
 
-    fun interface OnFailedItemClickListener {
-        fun onItemClick(baseMessage: BaseMessage)
-    }
-
-    companion object {
-        val diffCallback = object : DiffUtil.ItemCallback<BaseMessage>() {
-            override fun areItemsTheSame(oldItem: BaseMessage, newItem: BaseMessage): Boolean {
-                return if (oldItem.messageId > 0 && newItem.messageId > 0) {
-                    oldItem.messageId == newItem.messageId
-                } else {
-                    oldItem.requestId == newItem.requestId
-                }
-            }
-
-            override fun areContentsTheSame(oldItem: BaseMessage, newItem: BaseMessage): Boolean {
-                return oldItem.message == newItem.message
-                        && oldItem.sender?.nickname == newItem.sender?.nickname
-                        && oldItem.sendingStatus == newItem.sendingStatus
-                        && oldItem.updatedAt == newItem.updatedAt
-            }
-        }
-        const val VIEW_TYPE_SEND = 0
-        const val VIEW_TYPE_RECEIVE = 1
-        const val VIEW_TYPE_SEND_IMAGE = 2
-        const val VIEW_TYPE_RECEIVE_IMAGE = 3
-    }
-
-    private val baseMessageList = mutableListOf<BaseMessage>()
-    private val pendingMessageList = mutableListOf<BaseMessage>()
-
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-        when (viewType) {
-            VIEW_TYPE_SEND -> return GroupChatSendViewHolder(
-                ListItemChatSendBinding.inflate(
-                    LayoutInflater.from(parent.context),
-                    parent,
-                    false
-                )
-            )
-            VIEW_TYPE_RECEIVE -> return GroupChatReceiveViewHolder(
-                ListItemChatReceiveBinding.inflate(
-                    LayoutInflater.from(parent.context),
-                    parent,
-                    false
-                )
-            )
-            VIEW_TYPE_SEND_IMAGE -> return GroupChatImageSendViewHolder(
-                ListItemChatImageSendBinding.inflate(
-                    LayoutInflater.from(parent.context),
-                    parent,
-                    false
-                )
-            )
-            VIEW_TYPE_RECEIVE_IMAGE -> return GroupChatImageReceiveViewHolder(
-                ListItemChatImageReceiveBinding.inflate(
-                    LayoutInflater.from(parent.context),
-                    parent,
-                    false
-                )
-            )
-
-            else -> return GroupChatSendViewHolder(
-                ListItemChatSendBinding.inflate(
-                    LayoutInflater.from(parent.context),
-                    parent,
-                    false
-                )
-            )
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): BaseViewHolder {
+        val inflater = LayoutInflater.from(parent.context)
+        return when (OpenChatItem.Type.entries[viewType]) {
+            OpenChatItem.Type.SEND -> SendViewHolder(ListItemChatSendBinding.inflate(inflater, parent, false))
+            OpenChatItem.Type.RECEIVE -> ReceiveViewHolder(ListItemChatReceiveBinding.inflate(inflater, parent, false))
+            OpenChatItem.Type.SEND_IMAGE -> ImageSendViewHolder(ListItemChatImageSendBinding.inflate(inflater, parent, false))
+            OpenChatItem.Type.RECEIVE_IMAGE -> ImageReceiveViewHolder(ListItemChatImageReceiveBinding.inflate(inflater, parent, false))
         }
     }
 
-    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-        when (holder) {
-            is GroupChatSendViewHolder -> holder.bind(getItem(position))
-
-            is GroupChatReceiveViewHolder -> holder.bind(getItem(position))
-
-            is GroupChatImageSendViewHolder -> holder.bind(getItem(position) as FileMessage)
-
-            is GroupChatImageReceiveViewHolder -> holder.bind(getItem(position) as FileMessage)
-        }
+    override fun onBindViewHolder(holder: BaseViewHolder, position: Int) {
+        holder.bind(getItem(position))
     }
 
-    override fun getItemViewType(position: Int): Int {
-        val currentUser = SendbirdChat.currentUser
-        return if (currentUser != null) {
-            if (getItem(position).sender?.userId == currentUser.userId) {
-                if (getItem(position) is FileMessage) {
-                    VIEW_TYPE_SEND_IMAGE
-                } else {
-                    VIEW_TYPE_SEND
-                }
-            } else {
-                if (getItem(position) is FileMessage) {
-                    VIEW_TYPE_RECEIVE_IMAGE
-                } else {
-                    VIEW_TYPE_RECEIVE
-                }
-            }
-        } else {
-            if (getItem(position) is FileMessage) {
-                VIEW_TYPE_RECEIVE_IMAGE
-            } else {
-                VIEW_TYPE_RECEIVE
-            }
-        }
-    }
-
-    fun addPendingMessage(message: BaseMessage?) {
-        if (message != null) {
-            pendingMessageList.add(message)
-            mergeList()
-        }
-    }
-
-    fun updateSucceedMessage(message: BaseMessage?) {
-        if (message != null) {
-            pendingMessageList.removeIf { it.requestId == message.requestId }
-            baseMessageList.add(message)
-            mergeList()
-        }
-    }
-
-    fun updatePendingMessage(message: BaseMessage?) {
-        if (message != null) {
-            pendingMessageList.forEachIndexed { index, baseMessage ->
-                if (baseMessage.requestId == message.requestId) {
-                    pendingMessageList[index] = message
-                    return@forEachIndexed
-                }
-            }
-            mergeList()
-        }
-    }
-
-    fun deletePendingMessage(message: BaseMessage?) {
-        if (message != null) {
-            pendingMessageList.removeIf { it.requestId == message.requestId }
-            mergeList()
-        }
-    }
-
-    fun addMessage(message: BaseMessage?) {
-        if (message != null) {
-            baseMessageList.add(message)
-            mergeList()
-        }
-    }
-
-    fun addNextMessages(messages: List<BaseMessage>?) {
-        if (!messages.isNullOrEmpty()) {
-            messages.forEach {
-                ListUtils.findAddMessageIndex(baseMessageList, it).apply {
-                    if (this > -1) {
-                        baseMessageList.add(this, it)
-                    }
-                }
-            }
-            mergeList()
-        }
-    }
-
-    fun addPreviousMessages(messages: List<BaseMessage>?) {
-        if (!messages.isNullOrEmpty()) {
-            baseMessageList.addAll(0, messages)
-            mergeList()
-        }
-    }
-
-    fun updateMessages(messages: List<BaseMessage>?) {
-        if (!messages.isNullOrEmpty()) {
-            val idIndexMap =
-                baseMessageList.mapIndexed { index, baseMessage ->
-                    baseMessage.messageId to index
-                }.toMap()
-            messages.forEach {
-                idIndexMap[it.messageId]?.let { index ->
-                    baseMessageList[index] = it
-                }
-            }
-            mergeList()
-        }
-    }
-
-    fun deleteMessages(messageIds: List<Long>?) {
-        if (!messageIds.isNullOrEmpty()) {
-            baseMessageList.removeAll { it.messageId in messageIds }
-            mergeList()
-        }
-    }
-
-    fun clearMessages() {
-        if (baseMessageList.isNotEmpty()) {
-            baseMessageList.clear()
-            mergeList()
-        }
-    }
-
-    private fun mergeList() = submitList(baseMessageList + pendingMessageList)
-
-    open inner class BaseViewHolder(binding: ViewBinding) : RecyclerView.ViewHolder(binding.root) {
+    abstract inner class BaseViewHolder(binding: ViewBinding) : RecyclerView.ViewHolder(binding.root) {
         init {
             itemView.setOnLongClickListener {
-                longClickListener.onItemLongClick(getItem(adapterPosition), it, adapterPosition)
-                return@setOnLongClickListener false
+                val position = bindingAdapterPosition
+                if (position == RecyclerView.NO_POSITION) return@setOnLongClickListener false
+                val item = getItem(position)
+                if (item.status != OpenChatItem.Status.SENT) return@setOnLongClickListener false
+                onItemLongClick(item)
+                true
+            }
+        }
+
+        abstract fun bind(item: OpenChatItem)
+
+        protected fun onErrorClick(view: View) {
+            view.setOnClickListener {
+                val position = bindingAdapterPosition
+                if (position == RecyclerView.NO_POSITION) return@setOnClickListener
+                onFailedItemClick(getItem(position))
             }
         }
     }
 
-    inner class GroupChatSendViewHolder(private val binding: ListItemChatSendBinding) :
-        BaseViewHolder(binding) {
-        fun bind(message: BaseMessage) {
-            if (message.sendingStatus == SendingStatus.SUCCEEDED) {
-                binding.progressSend.visibility = View.GONE
-                binding.chatErrorButton.visibility = View.GONE
-                binding.textviewTime.text = message.createdAt.toTime()
-                binding.textviewTime.visibility = View.VISIBLE
+    inner class SendViewHolder(private val binding: ListItemChatSendBinding) : BaseViewHolder(binding) {
+        init {
+            onErrorClick(binding.chatErrorButton)
+        }
+
+        override fun bind(item: OpenChatItem) {
+            binding.textviewTime.isVisible = item.status == OpenChatItem.Status.SENT
+            binding.textviewTime.text = item.createdAt.toTime()
+            binding.progressSend.isVisible = item.status == OpenChatItem.Status.PENDING
+            binding.chatErrorButton.isVisible = item.status == OpenChatItem.Status.FAILED
+            binding.chatBubbleSend.setMessage(item.text, item.isEdited)
+        }
+    }
+
+    inner class ReceiveViewHolder(private val binding: ListItemChatReceiveBinding) : BaseViewHolder(binding) {
+        override fun bind(item: OpenChatItem) {
+            binding.chatBubbleReceive.setMessage(item.text, item.isEdited)
+            binding.textviewTime.text = item.createdAt.toTime()
+            binding.textviewNickname.text = item.senderName
+        }
+    }
+
+    inner class ImageSendViewHolder(private val binding: ListItemChatImageSendBinding) : BaseViewHolder(binding) {
+        init {
+            onErrorClick(binding.chatImageErrorButton)
+        }
+
+        override fun bind(item: OpenChatItem) {
+            if (item.status == OpenChatItem.Status.SENT) {
+                binding.chatBubbleImageSend.setImageUrl(item.imageUrl, item.imageCacheKey)
             } else {
-                binding.textviewTime.visibility = View.GONE
-                if (message.sendingStatus == SendingStatus.PENDING) {
-                    binding.progressSend.visibility = View.VISIBLE
-                    binding.chatErrorButton.visibility = View.GONE
-                } else {
-                    binding.progressSend.visibility = View.GONE
-                    binding.chatErrorButton.visibility = View.VISIBLE
-                    binding.chatErrorButton.setOnClickListener {
-                        failedItemClickListener.onItemClick(message)
-                    }
-                }
+                binding.chatBubbleImageSend.setImageFile(item.uploadFile)
             }
-            binding.chatBubbleSend.setText(message.message)
+            binding.textviewTime.isVisible = item.status == OpenChatItem.Status.SENT
+            binding.textviewTime.text = item.createdAt.toTime()
+            binding.progressImageSend.isVisible = item.status == OpenChatItem.Status.PENDING
+            binding.chatImageErrorButton.isVisible = item.status == OpenChatItem.Status.FAILED
         }
     }
 
-    inner class GroupChatReceiveViewHolder(private val binding: ListItemChatReceiveBinding) :
-        BaseViewHolder(binding) {
-        fun bind(message: BaseMessage) {
-            binding.chatBubbleReceive.setText(message.message)
-            binding.textviewTime.text = message.createdAt.toTime()
-            binding.textviewNickname.text = message.sender?.nickname ?: message.sender?.userId
+    inner class ImageReceiveViewHolder(private val binding: ListItemChatImageReceiveBinding) : BaseViewHolder(binding) {
+        override fun bind(item: OpenChatItem) {
+            binding.chatBubbleImageReceive.setImageUrl(item.imageUrl, item.imageCacheKey)
+            binding.textviewTime.text = item.createdAt.toTime()
+            binding.textviewNickname.text = item.senderName
         }
     }
 
-    inner class GroupChatImageSendViewHolder(private val binding: ListItemChatImageSendBinding) :
-        BaseViewHolder(binding) {
-        fun bind(message: FileMessage) {
-            if (message.sendingStatus == SendingStatus.SUCCEEDED) {
-
-                val thumbnailUrl = message.thumbnails.firstOrNull()?.url ?: message.url
-                val thumbnailPlainUrl =
-                    message.thumbnails.firstOrNull()?.plainUrl ?: message.plainUrl
-
-                binding.chatBubbleImageSend.setImageUrl(thumbnailUrl, thumbnailPlainUrl)
-                binding.progressImageSend.visibility = View.GONE
-                binding.chatImageErrorButton.visibility = View.GONE
-                binding.textviewTime.text = message.createdAt.toTime()
-                binding.textviewTime.visibility = View.VISIBLE
-            } else {
-                binding.chatBubbleImageSend.setImageFile(message.messageCreateParams?.file)
-                binding.textviewTime.visibility = View.GONE
-                if (message.sendingStatus == SendingStatus.PENDING) {
-                    binding.progressImageSend.visibility = View.VISIBLE
-                    binding.chatImageErrorButton.visibility = View.GONE
-                } else {
-                    binding.progressImageSend.visibility = View.GONE
-                    binding.chatImageErrorButton.visibility = View.VISIBLE
-                    binding.chatImageErrorButton.setOnClickListener {
-                        failedItemClickListener.onItemClick(message)
-                    }
-                }
-            }
-        }
-    }
-
-    inner class GroupChatImageReceiveViewHolder(private val binding: ListItemChatImageReceiveBinding) :
-        BaseViewHolder(binding) {
-        fun bind(message: FileMessage) {
-
-            val thumbnailUrl = message.thumbnails.firstOrNull()?.url ?: message.url
-            val thumbnailPlainUrl = message.thumbnails.firstOrNull()?.plainUrl ?: message.plainUrl
-
-            binding.chatBubbleImageReceive.setImageUrl(thumbnailUrl, thumbnailPlainUrl)
-            binding.textviewTime.text = message.createdAt.toTime()
-            binding.textviewNickname.text = message.sender?.nickname ?: message.sender?.userId
+    private companion object {
+        val DIFF_CALLBACK = object : DiffUtil.ItemCallback<OpenChatItem>() {
+            override fun areItemsTheSame(oldItem: OpenChatItem, newItem: OpenChatItem) = oldItem.key == newItem.key
+            override fun areContentsTheSame(oldItem: OpenChatItem, newItem: OpenChatItem) = oldItem == newItem
         }
     }
 }

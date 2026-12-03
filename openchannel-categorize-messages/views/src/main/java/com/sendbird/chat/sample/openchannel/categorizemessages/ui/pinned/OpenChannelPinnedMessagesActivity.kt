@@ -4,37 +4,56 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.MenuItem
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import com.sendbird.android.channel.OpenChannel
-import com.sendbird.android.params.PreviousMessageListQueryParams
+import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.sendbird.chat.module.utils.Constants
+import com.sendbird.chat.module.utils.collectWhileStarted
+import com.sendbird.chat.module.utils.doOnLastItemVisible
+import com.sendbird.chat.module.utils.setUpEdgeToEdge
 import com.sendbird.chat.module.utils.showToast
 import com.sendbird.chat.sample.openchannel.categorizemessages.R
 import com.sendbird.chat.sample.openchannel.categorizemessages.databinding.ActivityPinnedMessagesBinding
-import com.sendbird.chat.sample.openchannel.categorizemessages.ui.openchannel.OpenChannelChatActivity.Companion.PinnedMessage
+import kotlinx.coroutines.launch
 
 class OpenChannelPinnedMessagesActivity : AppCompatActivity() {
-
-    private lateinit var binding: ActivityPinnedMessagesBinding
-    private lateinit var adapter: OpenChannelPinnedMessagesAdapter
+    private val viewModel: PinnedMessagesViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val channelUrl = intent.getStringExtra(ChannelUrl) ?: run {
-            finish()
-            return
-        }
-        binding = ActivityPinnedMessagesBinding.inflate(layoutInflater)
+        val binding = ActivityPinnedMessagesBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        init()
-        initRecyclerview()
-        getChannel(channelUrl)
-    }
+        setUpEdgeToEdge()
 
-    private fun init() {
         binding.toolbar.title = getString(R.string.pinned_messages)
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.setDisplayShowHomeEnabled(true)
+
+        val adapter = OpenChannelPinnedMessagesAdapter()
+        binding.listItem.itemAnimator = null
+        binding.listItem.adapter = adapter
+        binding.listItem.doOnLastItemVisible(viewModel::loadNext)
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.keepUpdated() }
+        }
+        collectWhileStarted(viewModel.state) { state ->
+            adapter.submitList(state.items)
+            binding.textviewEmpty.isVisible = state.isEmpty
+        }
+        collectWhileStarted(viewModel.toasts) { showToast(it) }
+        collectWhileStarted(viewModel.events) { event ->
+            when (event) {
+                is PinnedMessagesEvent.Close -> {
+                    showToast(event.error)
+                    finish()
+                }
+            }
+        }
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
@@ -47,53 +66,9 @@ class OpenChannelPinnedMessagesActivity : AppCompatActivity() {
         }
     }
 
-    private fun initRecyclerview() {
-        adapter = OpenChannelPinnedMessagesAdapter()
-        binding.listItem.apply {
-            itemAnimator = null
-            this.adapter = this@OpenChannelPinnedMessagesActivity.adapter
-        }
-    }
-
-    private fun getChannel(channelUrl: String) {
-        if (channelUrl.isBlank()) {
-            showToast(getString(R.string.channel_url_error))
-            return
-        }
-        OpenChannel.getChannel(channelUrl) getChannelLabel@{ channel, e ->
-            if (e != null) {
-                showToast("${e.message}")
-                return@getChannelLabel
-            }
-            if (channel != null) {
-                getPinnedMessages(channel)
-            }
-        }
-    }
-
-    private fun getPinnedMessages(channel: OpenChannel) {
-        val params = PreviousMessageListQueryParams(
-            customTypesFilter = listOf(PinnedMessage)
-        )
-        val pinnedMessagesQuery = channel.createPreviousMessageListQuery(params)
-        pinnedMessagesQuery.load { messages, e ->
-            if (e != null) {
-                showToast("${e.message}")
-                return@load
-            }
-            if (messages.isNullOrEmpty()) {
-                showToast("No pinned messages")
-                return@load
-            }
-            adapter.submitList(messages)
-        }
-    }
-
     companion object {
-        private const val ChannelUrl = "channel_url"
         fun newIntent(context: Context, channelUrl: String): Intent =
-            Intent(context, OpenChannelPinnedMessagesActivity::class.java).apply {
-                putExtra(ChannelUrl, channelUrl)
-            }
+            Intent(context, OpenChannelPinnedMessagesActivity::class.java)
+                .putExtra(Constants.INTENT_KEY_CHANNEL_URL, channelUrl)
     }
 }

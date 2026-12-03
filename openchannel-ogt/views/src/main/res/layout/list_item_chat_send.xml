@@ -40,7 +40,7 @@
         android:paddingTop="5dp"
         android:paddingEnd="5dp"
         android:textSize="11sp"
-        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintBottom_toBottomOf="@+id/chat_bubble_send"
         app:layout_constraintEnd_toStartOf="@+id/chat_bubble_send"
         app:layout_constraintHorizontal_bias="1"
         app:layout_constraintHorizontal_chainStyle="packed"

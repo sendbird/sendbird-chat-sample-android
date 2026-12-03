@@ -3,112 +3,42 @@ package com.sendbird.chat.sample.openchannel.useronline.ui.openchannel
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import com.sendbird.android.channel.OpenChannel
 import com.sendbird.chat.sample.openchannel.useronline.databinding.ListItemChannelBinding
 
-class OpenChannelListAdapter(private val listener: OnItemClickListener) :
-    RecyclerView.Adapter<OpenChannelListAdapter.OpenChannelListViewHolder>() {
-
-    fun interface OnItemClickListener {
-        fun onItemClick(openChannel: OpenChannel)
-    }
-
-    private val openChannelList = mutableListOf<OpenChannel>()
-    private val cachedOpenChannelInfoList = mutableListOf<OpenChannelInfo>()
+class OpenChannelListAdapter(
+    private val onItemClick: (OpenChannelItem) -> Unit,
+) : ListAdapter<OpenChannelItem, OpenChannelListAdapter.OpenChannelListViewHolder>(DIFF_CALLBACK) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = OpenChannelListViewHolder(
         ListItemChannelBinding.inflate(LayoutInflater.from(parent.context), parent, false)
     )
 
     override fun onBindViewHolder(holder: OpenChannelListViewHolder, position: Int) {
-        holder.bind(openChannelList[holder.adapterPosition])
-    }
-
-    override fun getItemCount() = openChannelList.size
-
-    fun addChannels(channels: List<OpenChannel>) {
-        openChannelList.addAll(channels)
-        cachedOpenChannelInfoList.addAll(OpenChannelInfo.toOpenChannelInfoList(channels))
-        notifyItemRangeChanged(cachedOpenChannelInfoList.size - 1, channels.size)
-    }
-
-    fun changeChannels(channels: List<OpenChannel>) {
-        val diffCallback = OpenChannelDiffCallback(cachedOpenChannelInfoList, channels)
-        val diffResult = DiffUtil.calculateDiff(diffCallback)
-        cachedOpenChannelInfoList.clear()
-        cachedOpenChannelInfoList.addAll(OpenChannelInfo.toOpenChannelInfoList(channels))
-        openChannelList.clear()
-        openChannelList.addAll(channels)
-        diffResult.dispatchUpdatesTo(this)
-    }
-
-    private class OpenChannelDiffCallback(
-        private val oldItems: List<OpenChannelInfo>,
-        private val newItems: List<OpenChannel>
-    ) : DiffUtil.Callback() {
-
-        override fun getOldListSize(): Int =
-            oldItems.size
-
-        override fun getNewListSize(): Int =
-            newItems.size
-
-        override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
-            val oldItem = oldItems[oldItemPosition]
-            val newItem = newItems[newItemPosition]
-
-            return oldItem.url == newItem.url
-        }
-
-        override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
-            val oldItem = oldItems[oldItemPosition]
-            val newItem = newItems[newItemPosition]
-
-            return oldItem.name == newItem.name && oldItem.participantCount == newItem.participantCount
-        }
+        holder.bind(getItem(position))
     }
 
     inner class OpenChannelListViewHolder(private val binding: ListItemChannelBinding) :
         RecyclerView.ViewHolder(binding.root) {
         init {
             itemView.setOnClickListener {
-                listener.onItemClick(openChannelList[adapterPosition])
+                // NO_POSITION during a layout pass, or after the row was removed.
+                val position = bindingAdapterPosition
+                if (position == RecyclerView.NO_POSITION) return@setOnClickListener
+                onItemClick(getItem(position))
             }
         }
 
-        fun bind(openChannel: OpenChannel) {
-            binding.chatChannelListItemView.setText(
-                openChannel.name,
-                "Participant: ${openChannel.participantCount}"
-            )
+        fun bind(item: OpenChannelItem) {
+            binding.chatChannelListItemView.setText(item.name, "Participant: ${item.participantCount}")
         }
     }
 
-    data class OpenChannelInfo(
-        val url: String,
-        val participantCount: Int,
-        val name: String,
-    ) {
-        constructor(openChannel: OpenChannel) : this(
-            openChannel.url,
-            openChannel.participantCount,
-            openChannel.name
-        )
-
-        companion object {
-            fun toOpenChannelInfoList(channelList: List<OpenChannel>): List<OpenChannelInfo> {
-                val results = mutableListOf<OpenChannelInfo>()
-                for (channel in channelList) {
-                    results.add(
-                        OpenChannelInfo(
-                            channel
-                        )
-                    )
-                }
-                return results
-            }
+    private companion object {
+        val DIFF_CALLBACK = object : DiffUtil.ItemCallback<OpenChannelItem>() {
+            override fun areItemsTheSame(oldItem: OpenChannelItem, newItem: OpenChannelItem) = oldItem.url == newItem.url
+            override fun areContentsTheSame(oldItem: OpenChannelItem, newItem: OpenChannelItem) = oldItem == newItem
         }
     }
-
 }

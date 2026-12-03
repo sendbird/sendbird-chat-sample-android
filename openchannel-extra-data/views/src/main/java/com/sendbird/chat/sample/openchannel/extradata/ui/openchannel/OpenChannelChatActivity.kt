@@ -1,324 +1,206 @@
 package com.sendbird.chat.sample.openchannel.extradata.ui.openchannel
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.net.Uri
+import android.content.DialogInterface
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.recyclerview.widget.RecyclerView
-import com.sendbird.android.SendbirdChat
-import com.sendbird.android.channel.BaseChannel
-import com.sendbird.android.channel.ChannelType
-import com.sendbird.android.channel.OpenChannel
-import com.sendbird.android.handler.ConnectionHandler
-import com.sendbird.android.handler.OpenChannelHandler
-import com.sendbird.android.message.*
-import com.sendbird.android.params.*
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.sendbird.chat.module.ui.AlertDialogFragment
 import com.sendbird.chat.module.ui.ChatInputView
-import com.sendbird.chat.module.utils.*
+import com.sendbird.chat.module.utils.ChatSession
+import com.sendbird.chat.module.utils.ProgressIndicator
+import com.sendbird.chat.module.utils.collectWhileStarted
+import com.sendbird.chat.module.utils.copy
+import com.sendbird.chat.module.utils.doOnLastItemVisible
+import com.sendbird.chat.module.utils.setUpEdgeToEdge
+import com.sendbird.chat.module.utils.showToast
+import com.sendbird.chat.module.utils.stayAtStartOnInsert
 import com.sendbird.chat.sample.openchannel.extradata.R
 import com.sendbird.chat.sample.openchannel.extradata.databinding.ActivityOpenChannelChatBinding
 
 class OpenChannelChatActivity : AppCompatActivity() {
+    private val viewModel: OpenChatViewModel by viewModels()
     private lateinit var binding: ActivityOpenChannelChatBinding
-    private lateinit var adapter: OpenChannelChatAdapter
-    private lateinit var recyclerObserver: ChatRecyclerDataObserver
-    private var currentOpenChannel: OpenChannel? = null
-    private var channelUrl: String = ""
-    private var channelTitle: String = ""
-    private var hasPrevious: Boolean = true
-    private var isMessageLoading: Boolean = false
 
-    private val startForResult =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { data ->
-            SendbirdChat.autoBackgroundDetection = true
-            if (data.resultCode == RESULT_OK) {
-                val uri = data.data?.data
-                sendFileMessage(uri)
-            }
-        }
+    private val pickMedia = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        ChatSession.keepConnectedInBackground(false)
+        if (uri != null) viewModel.sendFile(uri)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityOpenChannelChatBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        setUpEdgeToEdge()
 
-        val intent = intent
-        channelUrl = intent.getStringExtra(Constants.INTENT_KEY_CHANNEL_URL) ?: ""
-        channelTitle = intent.getStringExtra(Constants.INTENT_KEY_CHANNEL_TITLE) ?: ""
-
-        init()
-        initRecyclerView()
-        enterChannel(channelUrl)
-        addHandler()
-    }
-
-    private fun init() {
-        binding.toolbar.title = channelTitle
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.setDisplayShowHomeEnabled(true)
 
-        binding.chatInputView.setOnSendMessageClickListener(object :
-            ChatInputView.OnSendMessageClickListener {
+        binding.chatInputView.setOnSendMessageClickListener(object : ChatInputView.OnSendMessageClickListener {
             override fun onUserMessageSend() {
-                val message = binding.chatInputView.getText()
-                sendMessage(message)
+                if (viewModel.sendUserMessage(binding.chatInputView.getText())) binding.chatInputView.clearText()
             }
 
             override fun onFileMessageSend() {
-                SendbirdChat.autoBackgroundDetection = false
-                FileUtils.selectFile(
-                    Constants.DATA_TYPE_IMAGE_AND_VIDEO,
-                    startForResult,
-                    this@OpenChannelChatActivity
-                )
+                ChatSession.keepConnectedInBackground(true)
+                pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             }
         })
-    }
 
-    private fun initRecyclerView() {
-        adapter = OpenChannelChatAdapter({ baseMessage, view, _ ->
-            view.setOnCreateContextMenuListener { contextMenu, _, _ ->
-                val currentUser = SendbirdChat.currentUser
-                if (currentUser != null && baseMessage.sender?.userId == currentUser.userId) {
-                    val deleteMenu =
-                        contextMenu.add(Menu.NONE, 0, 0, getString(R.string.delete))
-                    deleteMenu.setOnMenuItemClickListener {
-                        deleteMessage(baseMessage)
-                        return@setOnMenuItemClickListener false
-                    }
-                    if (baseMessage is UserMessage) {
-                        val updateMenu =
-                            contextMenu.add(Menu.NONE, 1, 1, getString(R.string.update))
-                        updateMenu.setOnMenuItemClickListener {
-                            showInputDialog(
-                                getString(R.string.update),
-                                null,
-                                baseMessage.message,
-                                getString(R.string.update),
-                                getString(R.string.cancel),
-                                { updateMessage(it, baseMessage) },
-                            )
-                            return@setOnMenuItemClickListener false
-                        }
-                    }
-                }
-                if (baseMessage is UserMessage) {
-                    val copyMenu = contextMenu.add(Menu.NONE, 2, 2, getString(R.string.copy))
-                    copyMenu.setOnMenuItemClickListener {
-                        copy(baseMessage.message)
-                        addMetaForCopyMessage(baseMessage)
-                        return@setOnMenuItemClickListener true
-                    }
-                }
-            }
-        }, {
-            showListDialog(
-                listOf(getString(R.string.retry), getString(R.string.delete))
-            ) { _, position ->
-                when (position) {
-                    0 -> resendMessage(it)
-                    1 -> adapter.deletePendingMessage(it)
-                }
-            }
-        })
-        binding.recyclerviewChat.adapter = adapter
+        val adapter = OpenChannelChatAdapter(onItemLongClick = ::showMessageOptions, onFailedItemClick = ::showFailedMessageOptions)
+        val layoutManager = binding.recyclerviewChat.layoutManager as LinearLayoutManager
         binding.recyclerviewChat.itemAnimator = null
-        recyclerObserver = ChatRecyclerDataObserver(binding.recyclerviewChat, adapter)
-        adapter.registerAdapterDataObserver(recyclerObserver)
-        binding.recyclerviewChat.addOnScrollListener(object :
-            RecyclerView.OnScrollListener() {
-            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                super.onScrollStateChanged(recyclerView, newState)
-                if (!recyclerView.canScrollVertically(-1)) {
-                    if (hasPrevious && !isMessageLoading && adapter.currentList.isNotEmpty()) {
-                        loadMessagesPreviousMessages(adapter.currentList.first().createdAt)
-                    }
-                }
+        binding.recyclerviewChat.adapter = adapter
+        binding.recyclerviewChat.stayAtStartOnInsert()
+        binding.recyclerviewChat.doOnLastItemVisible(viewModel::loadPreviousMessages)
+
+        setDialogResultListeners()
+
+        val progress = ProgressIndicator(this)
+        var handledScrollRequest = -1L
+        collectWhileStarted(viewModel.state) { state ->
+            binding.toolbar.title = state.title.orEmpty()
+            progress.setShowing(state.isBusy)
+            // Scrolls once the rows of these items are in the list.
+            adapter.submitList(state.items) {
+                val request = state.scrollRequest ?: return@submitList
+                if (request <= handledScrollRequest) return@submitList
+                handledScrollRequest = request
+                layoutManager.scrollToPosition(0)
+                viewModel.onScrollRequestHandled(request)
             }
-        })
-    }
-
-    private fun addMetaForCopyMessage(baseMessage: UserMessage) {
-        val meta = baseMessage.allMetaArrays.firstOrNull { it.key == PeopleKey }
-        if (meta == null) {
-            createMetaData(baseMessage)
-        } else {
-            addUserToMetaData(baseMessage)
         }
-    }
-
-    private fun createMetaData(baseMessage: UserMessage) {
-        val channel = currentOpenChannel ?: return
-        val itemsToCreate = listOf(PeopleKey)
-        channel.createMessageMetaArrayKeys(baseMessage, itemsToCreate) { message, e ->
-            if (e != null) {
-                e.printStackTrace()
-                showToast("Failed to create meta data")
-                return@createMessageMetaArrayKeys
-            }
-            addUserToMetaData(message!!)
-        }
-    }
-
-    private fun addUserToMetaData(baseMessage: BaseMessage) {
-        val channel = currentOpenChannel ?: return
-        val meta = baseMessage.allMetaArrays.firstOrNull { it.key == PeopleKey } ?: return
-        val newMeta = meta.value + (SendbirdChat.currentUser?.nickname ?: "")
-        val valuesToAdd = listOf(MessageMetaArray(PeopleKey, newMeta))
-        channel.addMessageMetaArrayValues(baseMessage, valuesToAdd) { message, e ->
-            if (e != null) {
-                e.printStackTrace()
-                showToast("Failed to add metadata")
-                return@addMessageMetaArrayValues
-            }
-            displayWhoCopiedTheMessage(message!!)
-        }
-    }
-
-    private fun displayWhoCopiedTheMessage(baseMessage: BaseMessage) {
-        val meta = baseMessage.allMetaArrays.firstOrNull { it.key == PeopleKey } ?: return
-        val users = meta.value.joinToString(separator = ", ")
-        showToast("$users copied the message")
-    }
-
-    private fun enterChannel(channelUrl: String) {
-        if (channelUrl.isBlank()) {
-            showToast(getString(R.string.channel_url_error))
+        collectWhileStarted(viewModel.toasts) { showToast(it) }
+        collectWhileStarted(viewModel.closed) { close ->
+            close.reason?.let { showToast(it) }
             finish()
-            return
-        }
-        OpenChannel.getChannel(channelUrl) { openChannel, e ->
-            if (e != null) {
-                showToast("${e.message}")
-                return@getChannel
-            }
-            openChannel?.enter { e2 ->
-                if (e2 != null) {
-                    showToast("${e2.message}")
-                    return@enter
-                }
-                currentOpenChannel = openChannel
-                loadMessagesPreviousMessages(Long.MAX_VALUE)
-            }
         }
     }
 
-    private fun addHandler() {
-        SendbirdChat.addConnectionHandler(
-            Constants.CONNECTION_HANDLER_ID,
-            object : ConnectionHandler {
-                override fun onReconnectStarted() {}
-
-                override fun onReconnectSucceeded() {
-                    loadMessagesPreviousMessages(Long.MAX_VALUE, reload = true)
-                }
-
-                override fun onConnected(userId: String) {}
-
-                override fun onDisconnected(userId: String) {}
-
-                override fun onReconnectFailed() {}
-            })
-
-        SendbirdChat.addChannelHandler(Constants.CHANNEL_HANDLER_ID, object : OpenChannelHandler() {
-
-            override fun onMessageReceived(channel: BaseChannel, message: BaseMessage) {
-                if (channel.url == currentOpenChannel?.url) {
-                    adapter.addMessage(message)
-                }
-            }
-
-            override fun onMessageDeleted(channel: BaseChannel, msgId: Long) {
-                if (channel.url == currentOpenChannel?.url) {
-                    adapter.deleteMessages(listOf(msgId))
-                }
-            }
-
-            override fun onMessageUpdated(channel: BaseChannel, message: BaseMessage) {
-                if (channel.url == currentOpenChannel?.url) {
-                    adapter.updateMessages(listOf(message))
-                }
-            }
-
-            override fun onChannelDeleted(
-                channelUrl: String,
-                channelType: ChannelType
-            ) {
-                showToast(R.string.channel_deleted_event_msg)
-                finish()
-            }
-
-            override fun onChannelChanged(channel: BaseChannel) {
-                updateChannel(channel as OpenChannel)
-            }
-
-        })
+    override fun onDestroy() {
+        super.onDestroy()
+        // The picker result, which turns the detection back on, never comes once this screen is closed.
+        if (isFinishing) ChatSession.keepConnectedInBackground(false)
     }
 
-    private fun deleteMessage(baseMessage: BaseMessage) {
-        currentOpenChannel?.deleteMessage(baseMessage) {
-            if (it != null) {
-                showToast("${it.message}")
-            }
+    /** Sent messages only: the menu of an unsent message is shown by its error button. */
+    private fun showMessageOptions(item: OpenChatItem) {
+        val isMine = item.type == OpenChatItem.Type.SEND || item.type == OpenChatItem.Type.SEND_IMAGE
+        val isText = item.type == OpenChatItem.Type.SEND || item.type == OpenChatItem.Type.RECEIVE
+        val options = buildList {
+            if (isMine) add(MessageOption.DELETE)
+            if (isMine && isText) add(MessageOption.UPDATE)
+            if (isText) add(MessageOption.COPY)
         }
+        if (options.isEmpty()) return
+        AlertDialogFragment.show(
+            supportFragmentManager,
+            REQUEST_MESSAGE_OPTIONS,
+            items = options.map { getString(it.label) }.toTypedArray(),
+            extras = messageExtras(item, options),
+        )
     }
 
-    private fun updateMessage(msg: String, baseMessage: BaseMessage) {
-        if (msg.isBlank()) {
-            showToast(R.string.enter_message_msg)
-            return
+    private fun showFailedMessageOptions(item: OpenChatItem) {
+        val options = buildList {
+            if (item.isResendable) add(MessageOption.RETRY)
+            add(MessageOption.DELETE)
         }
-        val params = UserMessageUpdateParams()
-            .apply {
-                message = msg
-            }
-        currentOpenChannel?.updateUserMessage(
-            baseMessage.messageId,
-            params
-        ) { message, e ->
-            if (e != null) {
-                showToast("${e.message}")
-                return@updateUserMessage
-            }
-            if (message != null) {
-                adapter.updateMessages(
-                    listOf(message)
+        AlertDialogFragment.show(
+            supportFragmentManager,
+            REQUEST_FAILED_MESSAGE_OPTIONS,
+            items = options.map { getString(it.label) }.toTypedArray(),
+            extras = messageExtras(item, options),
+        )
+    }
+
+    private fun messageExtras(item: OpenChatItem, options: List<MessageOption>) = Bundle().apply {
+        putString(EXTRA_MESSAGE_KEY, item.key)
+        putString(EXTRA_MESSAGE_TEXT, item.text)
+        putStringArray(EXTRA_OPTIONS, options.map { it.name }.toTypedArray())
+    }
+
+    /** Set in onCreate(), so that a dialog restored after a recreation still reaches the view model. */
+    private fun setDialogResultListeners() {
+        supportFragmentManager.setFragmentResultListener(REQUEST_MESSAGE_OPTIONS, this) { _, result ->
+            val extras = result.getBundle(AlertDialogFragment.RESULT_EXTRAS) ?: return@setFragmentResultListener
+            val key = extras.getString(EXTRA_MESSAGE_KEY) ?: return@setFragmentResultListener
+            val text = extras.getString(EXTRA_MESSAGE_TEXT).orEmpty()
+            when (extras.pickedOption(result)) {
+                MessageOption.DELETE -> viewModel.deleteMessage(key)
+                MessageOption.UPDATE -> AlertDialogFragment.show(
+                    supportFragmentManager,
+                    REQUEST_UPDATE_MESSAGE,
+                    title = getString(R.string.update),
+                    input = text,
+                    positiveButton = getString(R.string.update),
+                    negativeButton = getString(R.string.cancel),
+                    extras = Bundle().apply { putString(EXTRA_MESSAGE_KEY, key) },
                 )
+                MessageOption.COPY -> {
+                    copy(text)
+                    viewModel.recordCopy(key)
+                }
+                else -> Unit
             }
         }
+        supportFragmentManager.setFragmentResultListener(REQUEST_FAILED_MESSAGE_OPTIONS, this) { _, result ->
+            val extras = result.getBundle(AlertDialogFragment.RESULT_EXTRAS) ?: return@setFragmentResultListener
+            val key = extras.getString(EXTRA_MESSAGE_KEY) ?: return@setFragmentResultListener
+            when (extras.pickedOption(result)) {
+                MessageOption.RETRY -> viewModel.resendMessage(key)
+                MessageOption.DELETE -> viewModel.removeFailedMessage(key)
+                else -> Unit
+            }
+        }
+        supportFragmentManager.setFragmentResultListener(REQUEST_UPDATE_MESSAGE, this) { _, result ->
+            if (result.getInt(AlertDialogFragment.RESULT_WHICH) != DialogInterface.BUTTON_POSITIVE) return@setFragmentResultListener
+            val key = result.getBundle(AlertDialogFragment.RESULT_EXTRAS)?.getString(EXTRA_MESSAGE_KEY) ?: return@setFragmentResultListener
+            viewModel.updateMessage(key, result.getString(AlertDialogFragment.RESULT_INPUT).orEmpty())
+        }
+        supportFragmentManager.setFragmentResultListener(REQUEST_UPDATE_CHANNEL_NAME, this) { _, result ->
+            if (result.getInt(AlertDialogFragment.RESULT_WHICH) != DialogInterface.BUTTON_POSITIVE) return@setFragmentResultListener
+            viewModel.updateChannelName(result.getString(AlertDialogFragment.RESULT_INPUT).orEmpty())
+        }
+        supportFragmentManager.setFragmentResultListener(REQUEST_DELETE_CHANNEL, this) { _, result ->
+            if (result.getInt(AlertDialogFragment.RESULT_WHICH) == DialogInterface.BUTTON_POSITIVE) viewModel.deleteChannel()
+        }
+    }
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.chat_menu, menu)
+        return true
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return when (item.itemId) {
             R.id.delete -> {
-                showAlertDialog(
-                    getString(R.string.delete_channel),
-                    getString(R.string.channel_delete_msg),
-                    getString(R.string.delete),
-                    getString(R.string.cancel),
-                    { deleteChannel() },
+                AlertDialogFragment.show(
+                    supportFragmentManager,
+                    REQUEST_DELETE_CHANNEL,
+                    title = getString(R.string.delete_channel),
+                    message = getString(R.string.channel_delete_msg),
+                    positiveButton = getString(R.string.delete),
+                    negativeButton = getString(R.string.cancel),
                 )
                 true
             }
-
             R.id.update_channel_name -> {
-                val channel = currentOpenChannel ?: return true
-                showInputDialog(
-                    getString(R.string.update),
-                    null,
-                    channel.name,
-                    getString(R.string.update),
-                    getString(R.string.cancel),
-                    { updateChannel(it, channel) },
+                AlertDialogFragment.show(
+                    supportFragmentManager,
+                    REQUEST_UPDATE_CHANNEL_NAME,
+                    title = getString(R.string.update),
+                    input = viewModel.state.value.channelName,
+                    positiveButton = getString(R.string.update),
+                    negativeButton = getString(R.string.cancel),
                 )
                 true
             }
-
             android.R.id.home -> {
                 finish()
                 true
@@ -327,192 +209,29 @@ class OpenChannelChatActivity : AppCompatActivity() {
         }
     }
 
-    private fun deleteChannel() {
-        currentOpenChannel?.delete {
-            if (it != null) {
-                showToast("$it")
-            }
-            finish()
-        }
+    private enum class MessageOption(val label: Int) {
+        DELETE(R.string.delete),
+        UPDATE(R.string.update),
+        COPY(R.string.copy),
+        RETRY(R.string.retry),
     }
 
-    private fun updateChannel(name: String, channel: OpenChannel) {
-        if (name.isBlank()) {
-            showToast(R.string.enter_message_msg)
-            return
-        }
-        val params = OpenChannelUpdateParams()
-            .apply { this.name = name }
-        channel.updateChannel(params) { _, e ->
-            if (e != null) {
-                showToast("${e.message}")
-            }
-        }
-    }
+    private companion object {
+        const val REQUEST_MESSAGE_OPTIONS = "message_options"
+        const val REQUEST_FAILED_MESSAGE_OPTIONS = "failed_message_options"
+        const val REQUEST_UPDATE_MESSAGE = "update_message"
+        const val REQUEST_UPDATE_CHANNEL_NAME = "update_channel_name"
+        const val REQUEST_DELETE_CHANNEL = "delete_channel"
 
-    private fun loadMessagesPreviousMessages(
-        timeStamp: Long,
-        reload: Boolean = false
-    ) {
-        val channel = currentOpenChannel ?: return
-        isMessageLoading = true
-        val params = MessageListParams().apply {
-            previousResultSize = 20
-            nextResultSize = 0
-            reverse = false
-        }
-        channel.getMessagesByTimestamp(timeStamp, params) { messages, e ->
-            if (e != null) {
-                showToast("${e.message}")
-            }
-            if (messages != null) {
-                if (reload) {
-                    recyclerObserver.scrollToBottom(true)
-                    adapter.clearMessages()
-                }
-                if (messages.isNotEmpty()) {
-                    hasPrevious = messages.size >= params.previousResultSize
-                    adapter.addPreviousMessages(messages)
-                } else {
-                    hasPrevious = false
-                }
-            }
-            isMessageLoading = false
-        }
-    }
+        const val EXTRA_MESSAGE_KEY = "message_key"
+        const val EXTRA_MESSAGE_TEXT = "message_text"
+        const val EXTRA_OPTIONS = "options"
 
-    private fun sendMessage(msg: String) {
-        if (msg.isBlank()) {
-            showToast(R.string.enter_message_msg)
-            return
+        /** The option at the picked index, or null when the dialog was canceled. */
+        fun Bundle.pickedOption(result: Bundle): MessageOption? {
+            val options = getStringArray(EXTRA_OPTIONS) ?: return null
+            val name = options.getOrNull(result.getInt(AlertDialogFragment.RESULT_WHICH)) ?: return null
+            return MessageOption.valueOf(name)
         }
-        val channel = currentOpenChannel ?: return
-        val params = UserMessageCreateParams()
-            .apply {
-                message = msg.trim()
-            }
-        binding.chatInputView.clearText()
-        val pendingMessage = channel.sendUserMessage(params) { message, e ->
-            if (e != null) {
-                //failed
-                showToast("${e.message}")
-                adapter.updatePendingMessage(message)
-                return@sendUserMessage
-            }
-            //succeeded
-            adapter.updateSucceedMessage(message)
-        }
-        //pending
-        adapter.addPendingMessage(pendingMessage)
-        recyclerObserver.scrollToBottom(true)
-    }
-
-    private fun sendFileMessage(imgUri: Uri?) {
-        if (imgUri == null) {
-            showToast(R.string.file_transfer_error)
-            return
-        }
-        val channel = currentOpenChannel ?: return
-        val thumbnailSizes = listOf(
-            ThumbnailSize(100, 100),
-            ThumbnailSize(200, 200)
-        )
-        val fileInfo = FileUtils.getFileInfo(imgUri, applicationContext)
-        if (fileInfo != null) {
-            val params = FileMessageCreateParams().apply {
-                file = fileInfo.file
-                fileName = fileInfo.name
-                fileSize = fileInfo.size
-                this.thumbnailSizes = thumbnailSizes
-                mimeType = fileInfo.mime
-            }
-            val pendingMessage = channel.sendFileMessage(
-                params
-            ) sendFileMessageLabel@{ fileMessage, e ->
-                if (e != null) {
-                    //failed
-                    showToast("${e.message}")
-                    adapter.updatePendingMessage(fileMessage)
-                    return@sendFileMessageLabel
-                }
-                //succeeded
-                adapter.updateSucceedMessage(fileMessage)
-            }
-            //pending
-            adapter.addPendingMessage(pendingMessage)
-            recyclerObserver.scrollToBottom(true)
-        } else {
-            showToast(R.string.file_transfer_error)
-        }
-    }
-
-    private fun resendMessage(baseMessage: BaseMessage) {
-        val channel = currentOpenChannel ?: return
-        when (baseMessage) {
-            is UserMessage -> {
-                channel.resendMessage(baseMessage, null)
-            }
-            is FileMessage -> {
-                val params = baseMessage.messageCreateParams
-                if (params != null) {
-                    channel.resendMessage(
-                        baseMessage,
-                        params.file
-                    ) { _, _ -> }
-                }
-            }
-        }
-    }
-
-    private fun updateChannel(openChannel: OpenChannel) {
-        currentOpenChannel = openChannel
-        binding.toolbar.title = openChannel.name
-    }
-
-    override fun onCreateOptionsMenu(menu: Menu?): Boolean {
-        menuInflater.inflate(R.menu.chat_menu, menu)
-        return true
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        SendbirdChat.removeConnectionHandler(Constants.CONNECTION_HANDLER_ID)
-        SendbirdChat.removeChannelHandler(Constants.CHANNEL_HANDLER_ID)
-        SendbirdChat.autoBackgroundDetection = true
-        currentOpenChannel?.exit {}
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        when (requestCode) {
-            Constants.PERMISSION_REQUEST_CODE -> {
-                if (grantResults.isNotEmpty()) {
-                    if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                        showToast(getString(R.string.permission_granted))
-                        SendbirdChat.autoBackgroundDetection = false
-                        FileUtils.selectFile(
-                            Constants.DATA_TYPE_IMAGE_AND_VIDEO,
-                            startForResult,
-                            this
-                        )
-                    } else {
-                        if (shouldShowRequestPermissionRationale(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
-                            requestPermissions(
-                                arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
-                                Constants.PERMISSION_REQUEST_CODE
-                            )
-                        } else {
-                            showToast(getString(R.string.permission_denied))
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    companion object {
-        private const val PeopleKey = "people"
     }
 }

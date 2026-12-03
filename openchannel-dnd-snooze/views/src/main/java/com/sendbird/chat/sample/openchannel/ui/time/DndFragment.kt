@@ -6,87 +6,50 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.isVisible
 import androidx.fragment.app.DialogFragment
-import com.sendbird.android.SendbirdChat
+import androidx.fragment.app.viewModels
+import com.sendbird.chat.module.utils.collectWhileStarted
 import com.sendbird.chat.module.utils.showToast
+import com.sendbird.chat.sample.openchannel.R
 import com.sendbird.chat.sample.openchannel.databinding.FragmentDndBinding
-import java.util.*
 
 class DndFragment : DialogFragment() {
 
-    private lateinit var binding: FragmentDndBinding
+    private val viewModel: DndViewModel by viewModels()
 
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
-        binding = FragmentDndBinding.inflate(inflater, container, false)
-        return binding.root
-    }
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        FragmentDndBinding.inflate(inflater, container, false).root
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        val binding = FragmentDndBinding.bind(view)
         binding.startTime.setIs24HourView(true)
         binding.endTime.setIs24HourView(true)
         binding.cancel.setOnClickListener { dismiss() }
-        binding.updateDnd.setOnClickListener { setDND() }
-        binding.deleteDnd.setOnClickListener { cancelDND() }
-        checkForDnd()
-    }
-
-    private fun checkForDnd() {
-        SendbirdChat.getDoNotDisturb { isDndOn, startHour, startMin, endHour, endMin, timezone, e ->
-            if (e != null) {
-                e.printStackTrace()
-                showToast("Failed to get dnd")
-                return@getDoNotDisturb
-            }
-            if (isDndOn) {
-                loadDnd(startHour, startMin, endHour, endMin)
-            } else {
-                setNoDnd()
-            }
+        binding.updateDnd.setOnClickListener {
+            viewModel.save(
+                fromMinutes = binding.startTime.hour * 60 + binding.startTime.minute,
+                toMinutes = binding.endTime.hour * 60 + binding.endTime.minute,
+            )
         }
-    }
+        binding.deleteDnd.setOnClickListener { viewModel.delete() }
 
-    private fun loadDnd(startHour: Int, startMin: Int, endHour: Int, endMin: Int) {
-        with(binding) {
-            startTime.apply {
-                hour = startHour
-                minute = startMin
-            }
-            endTime.apply {
-                hour = endHour
-                minute = endMin
-            }
-            updateDnd.isVisible = true
-            deleteDnd.isVisible = true
+        viewLifecycleOwner.collectWhileStarted(viewModel.state) { state ->
+            val isLoaded = state.isSet != null
+            binding.updateDnd.setText(if (state.isSet == true) R.string.update else R.string.set)
+            binding.updateDnd.isEnabled = isLoaded && !state.isBusy
+            binding.deleteDnd.isVisible = state.isSet == true
+            binding.deleteDnd.isEnabled = !state.isBusy
         }
-    }
-
-    private fun setNoDnd() {
-        binding.updateDnd.text = "Set"
-        binding.deleteDnd.isVisible = false
-    }
-
-    private fun setDND() {
-        SendbirdChat.setDoNotDisturb(true, binding.startTime.hour, binding.startTime.minute, binding.endTime.hour, binding.endTime.minute, TimeZone.getDefault().id) { e ->
-            if (e != null) {
-                e.printStackTrace()
-                showToast("Failed to do operation")
-                return@setDoNotDisturb
-            }
-            showToast("DND setup")
+        viewLifecycleOwner.collectWhileStarted(viewModel.loadedRange) { range ->
+            binding.startTime.hour = range.fromMinutes / 60
+            binding.startTime.minute = range.fromMinutes % 60
+            binding.endTime.hour = range.toMinutes / 60
+            binding.endTime.minute = range.toMinutes % 60
+        }
+        viewLifecycleOwner.collectWhileStarted(viewModel.toasts) { showToast(it) }
+        viewLifecycleOwner.collectWhileStarted(viewModel.done) { message ->
+            showToast(message)
             dismiss()
         }
     }
-
-    private fun cancelDND() {
-        SendbirdChat.setDoNotDisturb(false, 0, 0, 0, 0, TimeZone.getDefault().id) { e ->
-            if (e != null) {
-                e.printStackTrace()
-                showToast("Failed to do operation")
-                return@setDoNotDisturb
-            }
-            showToast("DND canceled")
-            dismiss()
-        }
-    }
-
 }
