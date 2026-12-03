@@ -1,161 +1,98 @@
 package com.sendbird.chat.module.ui.base
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
 import android.view.MenuItem
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import com.sendbird.android.SendbirdChat
-import com.sendbird.android.params.UserUpdateParams
-import com.sendbird.chat.module.R
 import com.sendbird.chat.module.databinding.ActivityUserInfoBinding
-import com.sendbird.chat.module.utils.*
+import com.sendbird.chat.module.utils.ChatSession
+import com.sendbird.chat.module.utils.ProgressIndicator
+import com.sendbird.chat.module.utils.collectWhileStarted
+import com.sendbird.chat.module.utils.setUpEdgeToEdge
+import com.sendbird.chat.module.utils.showToast
 
 class BaseUserInfoActivity : AppCompatActivity() {
+    private val viewModel: UserInfoViewModel by viewModels()
     private lateinit var binding: ActivityUserInfoBinding
-    private var userProfileUrl: String? = null
-    private var userNickname: String? = null
-    private var profileUri: Uri? = null
 
-    private val startForResult =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { data ->
-            SendbirdChat.autoBackgroundDetection = true
-            if (data.resultCode == RESULT_OK) {
-                val uri = data.data?.data
-                profileUri = uri
-                binding.circularImageviewProfile.setImageUri(uri)
-            }
-        }
+    private val pickImage = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        ChatSession.keepConnectedInBackground(false)
+        if (uri != null) viewModel.onProfileImagePicked(uri)
+    }
+
+    private val logoutBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = Unit
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityUserInfoBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        setUpEdgeToEdge()
+        onBackPressedDispatcher.addCallback(this, logoutBackCallback)
 
-        init()
-        initUserProfile()
-    }
-
-    private fun init() {
         binding.toolbar.title = ""
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.setDisplayShowHomeEnabled(true)
 
         binding.circularImageviewEditProfile.setOnClickListener {
-            SendbirdChat.autoBackgroundDetection = false
-            FileUtils.selectFile(Constants.DATA_TYPE_ONLY_IMAGE, startForResult, this)
+            ChatSession.keepConnectedInBackground(true)
+            pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }
         binding.purpleButtonSave.setOnClickListener {
-            val nickname = binding.tagEdittextNickname.getText()
-            saveUserInfo(profileUri, nickname)
+            viewModel.save(binding.tagEdittextNickname.getText())
         }
         binding.textviewSignOut.setOnClickListener {
-            signOut()
+            viewModel.signOut()
         }
-    }
 
-    private fun initUserProfile() {
-        val user = SendbirdChat.currentUser
-        if (user == null) {
-            showToast(R.string.user_id_info_error)
-            finish()
-            return
-        }
-        if (user.profileUrl.isNotBlank()) {
-            userProfileUrl = user.profileUrl
-            userNickname = user.nickname
-            binding.circularImageviewProfile.setImageUrl(user.profileUrl)
-        }
-        if (user.nickname.isNotBlank()) {
-            binding.tagEdittextNickname.setText(user.nickname)
-        }
-    }
-
-    private fun saveUserInfo(profileUri: Uri?, nickname: String) {
-        if (nickname.isBlank()) {
-            showToast(R.string.enter_nickname_msg)
-            return
-        }
-        if (profileUri != null) {
-            val progressId = showProgress()
-            val fileInfo = FileUtils.getFileInfo(profileUri, applicationContext)
-            if (fileInfo == null) {
-                showToast(R.string.file_transfer_error)
-                return
-            }
-            val params = UserUpdateParams().apply {
-                this.nickname = nickname
-                this.profileImageFile = fileInfo.file
-            }
-
-            SendbirdChat.updateCurrentUserInfo(params) {
-                if (it != null) {
-                    showToast("${it.message}")
+        val progress = ProgressIndicator(this)
+        var shownProfile = ""
+        collectWhileStarted(viewModel.state) { state ->
+            progress.setShowing(state.isBusy)
+            logoutBackCallback.isEnabled = state.isLoggingOut
+            // The image is loaded again only when it changes.
+            val pickedUri = state.pickedProfileUri
+            val profile = pickedUri?.toString() ?: state.profileUrl
+            if (profile != shownProfile) {
+                shownProfile = profile
+                if (pickedUri != null) {
+                    binding.circularImageviewProfile.setImageUri(pickedUri)
+                } else {
+                    binding.circularImageviewProfile.setImageUrl(state.profileUrl)
                 }
-                hideProgress(progressId)
-                finish()
             }
-        } else {
-            if (userNickname != nickname) {
-                val params = UserUpdateParams().apply {
-                    this.nickname = nickname
-                }
-                SendbirdChat.updateCurrentUserInfo(params) {
-                    if (it != null) {
-                        showToast("${it.message}")
-                    }
-                    finish()
-                }
-            } else {
-                finish()
+            // After a recreation, the entered nickname is restored with the view state instead.
+            val nickname = state.nickname
+            if (nickname != null && binding.tagEdittextNickname.getText().isEmpty() && nickname.isNotBlank()) {
+                binding.tagEdittextNickname.setText(nickname)
             }
         }
-    }
-
-    protected fun signOut() {
-        SendbirdChat.disconnect {}
-        val intent = Intent(this, BaseSignUpActivity::class.java)
-        startActivity(intent)
-        SharedPreferenceUtils.clear()
-        finishAffinity()
+        collectWhileStarted(viewModel.events) { event ->
+            when (event) {
+                is UserInfoEvent.ShowError -> showToast(event.text)
+                UserInfoEvent.Close -> finish()
+                UserInfoEvent.LoggedOut -> {
+                    val intent = Intent(this, BaseSignUpActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    startActivity(intent)
+                }
+            }
+        }
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return when (item.itemId) {
             android.R.id.home -> {
-                finish()
+                onBackPressedDispatcher.onBackPressed()
                 true
             }
             else -> super.onOptionsItemSelected(item)
         }
     }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        when (requestCode) {
-            Constants.PERMISSION_REQUEST_CODE -> {
-                if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                    showToast(getString(R.string.permission_granted))
-                    SendbirdChat.autoBackgroundDetection = false
-                    FileUtils.selectFile(Constants.DATA_TYPE_ONLY_IMAGE, startForResult, this)
-                } else {
-                    if (shouldShowRequestPermissionRationale(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
-                        requestPermissions(
-                            arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
-                            Constants.PERMISSION_REQUEST_CODE
-                        )
-                    } else {
-                        showToast(getString(R.string.permission_denied))
-                    }
-                }
-            }
-        }
-    }
-
 }

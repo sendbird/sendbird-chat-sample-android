@@ -10,7 +10,6 @@
     <string name="enter_nickname_msg">Please enter your nickname</string>
     <string name="user_id_info_error">error: User info</string>
     <string name="file_transfer_error">error: File transfer failure</string>
+    <string name="message_edited">(edited)</string>
 
-    <string name="permission_granted">Permission granted</string>
-    <string name="permission_denied">Permission Denied</string>
 </resources>

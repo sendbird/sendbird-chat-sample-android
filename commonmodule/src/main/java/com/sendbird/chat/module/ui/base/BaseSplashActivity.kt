@@ -2,47 +2,37 @@ package com.sendbird.chat.module.ui.base
 
 import android.content.Intent
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import com.sendbird.android.SendbirdChat
-import com.sendbird.chat.module.utils.SharedPreferenceUtils
+import androidx.lifecycle.lifecycleScope
+import com.sendbird.chat.module.utils.collectWhileStarted
 import com.sendbird.chat.module.utils.showToast
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 open class BaseSplashActivity : AppCompatActivity() {
+    private val viewModel: SplashViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        (application as BaseApplication).initLiveData.observe(this) {
-            if (it) {
-                startTimer()
-            }
-        }
-    }
-
-    private fun startTimer() {
-        Handler(Looper.getMainLooper()).postDelayed({
+        lifecycleScope.launch {
+            viewModel.isReady.first { it }
             checkUserId()
-        }, 1000)
+        }
+        collectWhileStarted(viewModel.result.filterNotNull()) { result ->
+            result.error?.let { showToast(it) }
+            when (result.next) {
+                SplashResult.Next.SIGN_UP -> startActivity(Intent(this, BaseSignUpActivity::class.java))
+                SplashResult.Next.MAIN -> startActivity(Intent("$packageName.MAIN").setPackage(packageName))
+                SplashResult.Next.CLOSE -> Unit
+            }
+            finish()
+        }
     }
 
+    /** Logs the saved user in, or opens the sign-up screen when there is none. */
     open fun checkUserId() {
-        val userId = SharedPreferenceUtils.userId
-        if (userId.isNullOrBlank()) {
-            val intent = Intent(this, BaseSignUpActivity::class.java)
-            startActivity(intent)
-            finish()
-        } else {
-            SendbirdChat.connect(userId) { _, e ->
-                if (e != null) {
-                    showToast("$e")
-                    finish()
-                    return@connect
-                }
-                val intent = Intent("$packageName.MAIN")
-                startActivity(intent)
-                finish()
-            }
-        }
+        viewModel.login()
     }
 }

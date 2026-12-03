@@ -48,8 +48,6 @@
         <attr name="text" />
     </declare-styleable>
 
-    <declare-styleable name="AddParticipantView" />
-
     <declare-styleable name="ChatErrorButton" />
 
     <declare-styleable name="DateTagView" />
