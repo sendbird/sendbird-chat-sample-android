@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Open Extra Data Compose</string>
+    <string name="copy_and_add_name">Copy and add my name</string>
+    <string name="copied_by">Copied by %1$s</string>
+</resources>

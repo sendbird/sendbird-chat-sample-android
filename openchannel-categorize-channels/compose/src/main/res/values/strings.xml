@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Open Categorize Channels Compose</string>
+    <string name="meme">MEME</string>
+    <string name="meme_channel">MEME channel</string>
+    <string name="meme_channels">MEME channels</string>
+    <string name="create">Create</string>
+    <string name="create_meme_channel">Create a MEME channel</string>
+    <string name="channel_name">Channel name</string>
+    <plurals name="participant_count">
+        <item quantity="one">%d participant</item>
+        <item quantity="other">%d participants</item>
+    </plurals>
+</resources>

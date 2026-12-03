@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Open Freeze Unfreeze Compose</string>
+    <string name="frozen">Frozen</string>
+    <string name="channel_frozen">This channel is frozen. Only operators can send messages.</string>
+</resources>

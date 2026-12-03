@@ -24,8 +24,9 @@ dependencyResolutionManagement {
 rootProject.name = "Sendbird Chat"
 
 include(":commonmodule")
+include(":composecommonmodule")
 
-// Each sample has a views app.
+// Each sample has a views app and a Compose app.
 listOf(
     "openchannel-basic",
     "openchannel-delete-message",
@@ -90,4 +91,5 @@ listOf(
     "groupchannel-local-caching-ktx",
 ).forEach { sample ->
     include(":$sample:views")
+    include(":$sample:compose")
 }

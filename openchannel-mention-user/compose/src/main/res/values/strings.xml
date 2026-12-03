@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Open Mention User Compose</string>
+    <string name="mention_hint">Type @ and a participant\'s user ID to mention them.</string>
+    <string name="mentions">Mentions %1$s</string>
+    <string name="you_were_mentioned">You were mentioned in this chat.</string>
+</resources>
