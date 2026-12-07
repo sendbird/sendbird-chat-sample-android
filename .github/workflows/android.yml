@@ -19,9 +19,7 @@ jobs:
       with:
         java-version: '17'
         distribution: 'temurin'
-    # Caches Gradle state and validates the wrapper JAR.
-    - name: Set up Gradle
-      uses: gradle/actions/setup-gradle@v6
+        cache: gradle
 
     - name: Build with Gradle
       run: ./gradlew assembleDebug lintDebug
