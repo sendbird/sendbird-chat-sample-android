@@ -12,6 +12,7 @@ import com.sendbird.android.channel.ChannelType
 import com.sendbird.android.channel.OpenChannel
 import com.sendbird.android.exception.SendbirdException
 import com.sendbird.android.handler.FileMessageHandler
+import com.sendbird.android.handler.GetMessageChangeLogsHandler
 import com.sendbird.android.handler.OpenChannelHandler
 import com.sendbird.android.handler.UserMessageHandler
 import com.sendbird.android.message.BaseMessage
@@ -22,11 +23,14 @@ import com.sendbird.android.message.ThumbnailSize
 import com.sendbird.android.message.UserMessage
 import com.sendbird.android.message.query.PreviousMessageListQuery
 import com.sendbird.android.params.FileMessageCreateParams
+import com.sendbird.android.params.MessageChangeLogsParams
+import com.sendbird.android.params.MessageListParams
 import com.sendbird.android.params.MessageRetrievalParams
 import com.sendbird.android.params.OpenChannelUpdateParams
 import com.sendbird.android.params.PreviousMessageListQueryParams
 import com.sendbird.android.params.UserMessageCreateParams
 import com.sendbird.android.params.UserMessageUpdateParams
+import com.sendbird.android.params.common.MessagePayloadFilter
 import com.sendbird.chat.module.R as CommonR
 import com.sendbird.chat.module.utils.ChatSession
 import com.sendbird.chat.module.utils.Constants
@@ -126,6 +130,9 @@ class OpenChatViewModel(
     private var reenterGeneration = 0
 
     private var query: PreviousMessageListQuery? = null
+
+    /** Increased by every catch-up after a reconnection, which makes the results of the earlier ones out of date. */
+    private var catchUpGeneration = 0
 
     /**
      * The changes to the sent messages while the latest messages load, such as a message received
@@ -239,13 +246,14 @@ class OpenChatViewModel(
      * channel without an event and no longer delivers its messages. So the channel is entered again
      * here: a temporary error is retried, and other errors, such as a deleted channel or a ban, close
      * the screen. The messages sent while disconnected are not delivered as events, so they are loaded.
+     * The list keeps the pages loaded before (see [catchUp]).
      */
     private fun reenterChannel(generation: Int = ++reenterGeneration, attempt: Int = 1) {
         val channel = channel ?: return
         channel.enter { e ->
             if (!viewModelScope.isActive || generation != reenterGeneration) return@enter
             when {
-                e == null -> loadLatestMessages()
+                e == null -> catchUp(channel)
                 !ChatSession.isTemporary(e) -> close(e.message)
                 // While disconnected, the next reconnection enters instead.
                 SendbirdChat.connectionState == ConnectionState.OPEN -> viewModelScope.launch {
@@ -277,7 +285,7 @@ class OpenChatViewModel(
      * Replaces the sent messages with the latest ones, and applies the changes made while they load.
      * A query that a later reload has replaced is out of date, so its result is dropped.
      */
-    private fun loadLatestMessages() {
+    private fun loadLatestMessages(scroll: Boolean = true) {
         val channel = channel ?: return
         val params = PreviousMessageListQueryParams().apply {
             limit = MESSAGE_LIST_LIMIT
@@ -301,7 +309,62 @@ class OpenChatViewModel(
             sentMessages += list
             changes.forEach { it() }
             publish()
-            requestScroll()
+            if (scroll) requestScroll()
+        }
+    }
+
+    /**
+     * Adds the messages sent while disconnected, then applies the edits and deletions made meanwhile,
+     * so that the list keeps the pages the user scrolled to and its position. When too many messages
+     * were missed, or none is loaded, it loads the latest messages instead.
+     */
+    private fun catchUp(channel: OpenChannel) {
+        val newest = sentMessages.maxOfOrNull { it.createdAt }
+        if (newest == null) {
+            loadLatestMessages(scroll = false)
+            return
+        }
+        val generation = ++catchUpGeneration
+        val params = MessageListParams().apply {
+            previousResultSize = 0
+            nextResultSize = CATCH_UP_LIMIT
+            // The same messages as the loaded ones.
+            replyType = ReplyType.ALL
+        }
+        channel.getMessagesByTimestamp(newest, params) { missed, e ->
+            if (generation != catchUpGeneration) return@getMessagesByTimestamp
+            if (e != null || missed == null) {
+                _toasts.trySend("${e?.message}")
+                return@getMessagesByTimestamp
+            }
+            if (missed.size >= CATCH_UP_LIMIT) {
+                loadLatestMessages(scroll = false)
+                return@getMessagesByTimestamp
+            }
+            missed.forEach(::addLoaded)
+            publish()
+            applyChangeLogs(channel, generation, since = newest, token = null)
+        }
+    }
+
+    /** Applies the edits and deletions since [since], page by page. */
+    private fun applyChangeLogs(channel: OpenChannel, generation: Int, since: Long, token: String?) {
+        val params = MessageChangeLogsParams(MessagePayloadFilter(), ReplyType.ALL)
+        val handler = GetMessageChangeLogsHandler { updated, deletedIds, hasMore, nextToken, e ->
+            if (generation != catchUpGeneration) return@GetMessageChangeLogsHandler
+            if (e != null) {
+                _toasts.trySend("${e.message}")
+                return@GetMessageChangeLogsHandler
+            }
+            // Only the loaded messages are replaced: adding others would leave holes in the list.
+            updated.orEmpty().forEach(::replaceSent)
+            deletedIds.orEmpty().forEach(::removeSent)
+            if (hasMore && !nextToken.isNullOrEmpty()) applyChangeLogs(channel, generation, since, nextToken)
+        }
+        if (token == null) {
+            channel.getMessageChangeLogsSinceTimestamp(since, params, handler)
+        } else {
+            channel.getMessageChangeLogsSinceToken(token, params, handler)
         }
     }
 
@@ -579,6 +642,14 @@ class OpenChatViewModel(
         publish()
     }
 
+    /** Adds a message in time order, unless an event or a send result has already added it. */
+    private fun addLoaded(message: BaseMessage) {
+        changesDuringLoad?.add { addLoaded(message) }
+        if (sentMessages.any { it.messageId == message.messageId }) return
+        val index = sentMessages.indexOfFirst { it.createdAt < message.createdAt }
+        if (index >= 0) sentMessages.add(index, message) else sentMessages.add(message)
+    }
+
     private fun replaceSent(message: BaseMessage) {
         changesDuringLoad?.add { replaceSent(message) }
         val index = sentMessages.indexOfFirst { it.messageId == message.messageId }
@@ -667,6 +738,7 @@ class OpenChatViewModel(
 
     private companion object {
         const val MESSAGE_LIST_LIMIT = 20
+        const val CATCH_UP_LIMIT = 100
         const val ENTER_RETRY_DELAY_MS = 3_000L
         const val ENTER_RETRY_MAX_DELAY_MS = 30_000L
 
