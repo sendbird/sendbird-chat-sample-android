@@ -61,6 +61,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
@@ -198,6 +199,12 @@ class GroupChatViewModel(
             ChatSession.runWhenLoggedIn { loggedIn ->
                 if (!viewModelScope.isActive) return@runWhenLoggedIn
                 if (loggedIn) loadChannel() else close(getString(CommonR.string.user_id_info_error))
+            }
+            viewModelScope.launch {
+                // The SDK replaces eKey at every connection, and it is empty after a login with the
+                // cached user while offline. FileMessage.url reads the current one, so rebuilding
+                // the rows gives the images a URL that the server accepts.
+                ChatSession.connections().filter { reconnected -> reconnected }.collect { publish() }
             }
         }
     }

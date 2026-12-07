@@ -64,7 +64,7 @@ class BaseUserInfoActivity : AppCompatActivity() {
                 if (pickedUri != null) {
                     binding.circularImageviewProfile.setImageUri(pickedUri)
                 } else {
-                    binding.circularImageviewProfile.setImageUrl(state.profileUrl)
+                    binding.circularImageviewProfile.setImageUrl(state.profileUrl, state.profileCacheKey)
                 }
             }
             // After a recreation, the entered nickname is restored with the view state instead.

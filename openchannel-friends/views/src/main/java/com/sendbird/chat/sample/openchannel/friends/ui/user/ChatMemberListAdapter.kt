@@ -6,6 +6,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
+import com.sendbird.chat.module.utils.plainUrlCacheKeys
 import com.sendbird.chat.sample.openchannel.friends.R
 import com.sendbird.chat.sample.openchannel.friends.databinding.ListItemMemberBinding
 
@@ -42,7 +43,7 @@ class ChatMemberListAdapter(
             } else {
                 binding.imageviewProfile.load(item.profileUrl) {
                     crossfade(true)
-                    memoryCacheKey(item.profileCacheKey)
+                    plainUrlCacheKeys(item.profileCacheKey)
                 }
             }
             binding.textviewName.text = item.name

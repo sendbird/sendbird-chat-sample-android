@@ -10,6 +10,7 @@ import coil.size.Scale
 import coil.transform.RoundedCornersTransformation
 import com.sendbird.chat.module.R
 import com.sendbird.chat.module.databinding.ViewChatBubbleImageReceiveBinding
+import com.sendbird.chat.module.utils.plainUrlCacheKeys
 
 class ChatBubbleImageReceiveView : FrameLayout {
 
@@ -65,12 +66,10 @@ class ChatBubbleImageReceiveView : FrameLayout {
      * [imageUrl] can change between sessions. Empty leaves the keys to Coil.
      */
     fun setImageUrl(imageUrl: String, cacheKey: String) {
-        val key = cacheKey.ifEmpty { null }
         binding.imageview.load(imageUrl) {
             crossfade(true)
             scale(Scale.FILL)
-            memoryCacheKey(key)
-            diskCacheKey(key)
+            plainUrlCacheKeys(cacheKey)
             transformations(RoundedCornersTransformation(25f))
         }
     }

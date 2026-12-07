@@ -20,13 +20,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 data class UserInfoUiState(
     /** Null until the current user is known. */
     val nickname: String? = null,
     val profileUrl: String = "",
+    /** The profile URL without the auth token, which keys the image in the caches. */
+    val profileCacheKey: String = "",
     /** The picked image, which replaces the profile image once saved. */
     val pickedProfileUri: Uri? = null,
     val isBusy: Boolean = false,
@@ -57,15 +58,21 @@ class UserInfoViewModel(
     private val contentResolver get() = getApplication<Application>().contentResolver
 
     init {
-        ChatSession.runWhenLoggedIn { loggedIn ->
-            if (!viewModelScope.isActive) return@runWhenLoggedIn
-            val user = SendbirdChat.currentUser
-            if (!loggedIn || user == null) {
+        viewModelScope.launch {
+            var isLoggedIn = false
+            // Also after a reconnection: the profile URL carries the eKey of the current connection,
+            // which is empty after a login with the cached user while offline.
+            ChatSession.connections().collect {
+                val user = SendbirdChat.currentUser ?: return@collect
+                isLoggedIn = true
+                _state.update {
+                    it.copy(nickname = user.nickname, profileUrl = user.profileUrl, profileCacheKey = user.plainProfileImageUrl)
+                }
+            }
+            if (!isLoggedIn) {
                 _events.trySend(UserInfoEvent.ShowError(getString(R.string.user_id_info_error)))
                 _events.trySend(UserInfoEvent.Close)
-                return@runWhenLoggedIn
             }
-            _state.update { it.copy(nickname = user.nickname, profileUrl = user.profileUrl) }
         }
     }
 
