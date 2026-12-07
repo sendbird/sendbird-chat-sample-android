@@ -76,7 +76,12 @@ class AddFriendsViewModel : ViewModel() {
         val query = SendbirdChat.createApplicationUserListQuery(ApplicationUserListQueryParams(limit = PAGE_SIZE))
         PageSource(hasNext = { query.hasNext }) {
             val excluded = excludedIds()
-            query.awaitNext().filter { it.userId !in excluded }.map { it.toUserItem() }
+            // A page of only friends would be empty, and an empty first page shows as an empty list.
+            var page: List<UserItem>
+            do {
+                page = query.awaitNext().filter { it.userId !in excluded }.map { it.toUserItem() }
+            } while (page.isEmpty() && query.hasNext)
+            page
         }
     }
     val users: StateFlow<PagedState<UserItem>> = pager.state
