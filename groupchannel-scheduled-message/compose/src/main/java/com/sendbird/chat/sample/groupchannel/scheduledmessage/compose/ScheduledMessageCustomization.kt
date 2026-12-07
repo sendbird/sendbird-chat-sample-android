@@ -12,6 +12,7 @@ import androidx.navigation.toRoute
 import com.sendbird.chat.compose.ChatHandle
 import com.sendbird.chat.compose.SampleCustomization
 import com.sendbird.chat.compose.SampleNavigator
+import com.sendbird.chat.compose.sampleContainer
 import com.sendbird.chat.compose.ui.navigation.sampleDestination
 import kotlinx.serialization.Serializable
 
@@ -36,8 +37,9 @@ class ScheduledMessageCustomization : SampleCustomization() {
         sampleDestination<ScheduledMessagesRoute> { entry ->
             val channelUrl = entry.toRoute<ScheduledMessagesRoute>().channelUrl
             val appContext = LocalContext.current.applicationContext
+            val appScope = appContext.sampleContainer.appScope
             ScheduledMessagesScreen(
-                viewModel = viewModel { ScheduledMessagesViewModel(channelUrl, appContext) },
+                viewModel = viewModel { ScheduledMessagesViewModel(channelUrl, appContext, appScope) },
                 onBack = navigator::back,
             )
         }

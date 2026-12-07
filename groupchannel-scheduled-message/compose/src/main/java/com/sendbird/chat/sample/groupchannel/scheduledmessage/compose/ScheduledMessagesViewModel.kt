@@ -35,6 +35,8 @@ import com.sendbird.chat.compose.ui.PagedState
 import com.sendbird.chat.compose.ui.QueryPager
 import com.sendbird.chat.compose.ui.runCatchingCancellable
 import com.sendbird.chat.compose.ui.toUserMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,6 +72,8 @@ data class ScheduledMessagesUiState(
 class ScheduledMessagesViewModel(
     private val channelUrl: String,
     private val appContext: Context,
+    /** Outlives this view model, so a file copy is still deleted when its upload ends after the screen closed. */
+    private val appScope: CoroutineScope,
 ) : ViewModel() {
 
     private val pager = QueryPager(viewModelScope) {
@@ -144,11 +148,16 @@ class ScheduledMessagesViewModel(
                         fileSize = picked.size
                         thumbnailSizes = listOf(ThumbnailSize(320, 320))
                     }
-                    try {
-                        channel().createScheduledFileMessageFlow(params).first { it is ScheduledMessageResult.Success }
-                    } finally {
-                        appContext.deleteUpload(picked.file)
-                    }
+                    val channel = channel()
+                    // Cancelling the flow does not stop the SDK upload, so the copy is deleted only
+                    // once the upload has ended, also when this screen has closed by then.
+                    appScope.async {
+                        try {
+                            channel.createScheduledFileMessageFlow(params).first { it is ScheduledMessageResult.Success }
+                        } finally {
+                            appContext.deleteUpload(picked.file)
+                        }
+                    }.await()
                 }
                 is TimeRequest.Reschedule -> {
                     val id = request.row.scheduledMessageId
@@ -179,6 +188,12 @@ class ScheduledMessagesViewModel(
     }
 
     private suspend fun channel(): GroupChannel = GroupChannel.awaitGetChannel(channelUrl)
+
+    override fun onCleared() {
+        // A file picked for a time that was never chosen.
+        val request = _state.value.timeRequest
+        if (request is TimeRequest.NewFile) appScope.launch { appContext.deleteUpload(request.file.file) }
+    }
 
     private fun showError(e: Throwable) {
         _messagesToShow.trySend(e.toUserMessage())
