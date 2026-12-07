@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.sendbird.android.SendbirdChat
 import com.sendbird.android.params.ApplicationUserListQueryParams
 import com.sendbird.android.user.User
+import com.sendbird.android.user.query.ApplicationUserListQuery
 import com.sendbird.chat.module.R as CommonR
 import com.sendbird.chat.module.utils.ChatSession
 import com.sendbird.chat.module.utils.Constants
@@ -60,18 +61,18 @@ class SelectUserViewModel(
         }
 
     // Touched only on the main thread, where the SDK calls back by default.
-    private val query = SendbirdChat.createApplicationUserListQuery(ApplicationUserListQueryParams())
+    // Created once logged in: the SDK can't create a query before init has finished.
+    private var query: ApplicationUserListQuery? = null
     private var users: List<User> = emptyList()
-    private var isLoggedIn = false
 
     init {
         viewModelScope.launch {
             // Also after a reconnection, as the first page may have failed while offline.
             ChatSession.connections().collect {
-                isLoggedIn = true
+                if (query == null) query = SendbirdChat.createApplicationUserListQuery(ApplicationUserListQueryParams())
                 if (users.isEmpty()) loadNext()
             }
-            if (!isLoggedIn) {
+            if (query == null) {
                 _events.trySend(SelectUserEvent.ShowError(getString(CommonR.string.user_id_info_error)))
                 _events.trySend(SelectUserEvent.Close)
             }
@@ -85,7 +86,8 @@ class SelectUserViewModel(
 
     /** Loads the next page. The first call loads the first page. */
     fun loadNext() {
-        if (!isLoggedIn || query.isLoading || !query.hasNext) return
+        val query = query ?: return
+        if (query.isLoading || !query.hasNext) return
         query.next { list, e ->
             if (e != null || list == null) {
                 _events.trySend(SelectUserEvent.ShowError("${e?.message}"))
