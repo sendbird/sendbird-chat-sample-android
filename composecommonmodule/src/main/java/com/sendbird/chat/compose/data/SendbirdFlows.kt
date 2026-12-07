@@ -1,5 +1,6 @@
 package com.sendbird.chat.compose.data
 
+import com.sendbird.android.ConnectionState
 import com.sendbird.android.SendbirdChat
 import com.sendbird.android.channel.BaseChannel
 import com.sendbird.android.channel.ChannelType
@@ -180,6 +181,25 @@ fun openChannelEvents(targetChannelUrl: String? = null): Flow<OpenChannelEvent> 
     })
     awaitClose { SendbirdChat.removeChannelHandler(handlerId) }
 }.buffer(Channel.UNLIMITED)
+
+/**
+ * Emits right away when the SDK is connected, then like [reconnections]. The handler is added before
+ * the state is read, so that a connection in between is not missed.
+ */
+fun connections(): Flow<Unit> = callbackFlow {
+    val handlerId = "connection-${UUID.randomUUID()}"
+    SendbirdChat.addConnectionHandler(handlerId, object : ConnectionHandler {
+        override fun onConnected(userId: String) = Unit
+        override fun onDisconnected(userId: String) = Unit
+        override fun onReconnectStarted() = Unit
+        override fun onReconnectFailed() = Unit
+        override fun onReconnectSucceeded() {
+            trySend(Unit)
+        }
+    })
+    if (SendbirdChat.connectionState == ConnectionState.OPEN) trySend(Unit)
+    awaitClose { SendbirdChat.removeConnectionHandler(handlerId) }
+}.conflate()
 
 /** Emits each time the SDK connects again after it was disconnected, also after an offline start. */
 fun reconnections(): Flow<Unit> = callbackFlow {

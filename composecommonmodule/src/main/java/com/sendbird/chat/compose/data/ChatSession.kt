@@ -2,7 +2,6 @@ package com.sendbird.chat.compose.data
 
 import android.content.Context
 import android.util.Log
-import com.sendbird.android.ConnectionState
 import com.sendbird.android.SendbirdChat
 import com.sendbird.android.exception.SendbirdError
 import com.sendbird.android.exception.SendbirdException
@@ -27,7 +26,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
 sealed interface SessionState {
@@ -202,8 +200,7 @@ class ChatSession(
     private fun updateNicknameWhenConnected(nickname: String) {
         nicknameJob?.cancel()
         nicknameJob = appScope.launch {
-            // The SDK may already have connected before this subscribes.
-            reconnections().onStart { if (SendbirdChat.connectionState == ConnectionState.OPEN) emit(Unit) }.first()
+            connections().first()
             runCatchingCancellable {
                 SendbirdChat.awaitUpdateCurrentUserInfo(UserUpdateParams().apply { this.nickname = nickname })
             }
