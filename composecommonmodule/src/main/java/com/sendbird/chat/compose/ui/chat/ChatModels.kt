@@ -33,6 +33,8 @@ data class MessageItem(
     val isMine: Boolean,
     val senderName: String,
     val senderProfileUrl: String,
+    /** The profile URL without the auth token, see [rememberImageModel]. */
+    val senderProfileCacheKey: String = "",
     val text: String,
     val createdAt: Long,
     val isEdited: Boolean,
@@ -76,6 +78,10 @@ data class FileInfo(
     val mimeType: String,
     val size: Int,
     val thumbnailUrl: String?,
+    /** [url] without the auth token, see [rememberImageModel]. Empty for a local file. */
+    val plainUrl: String = "",
+    /** [thumbnailUrl] without the auth token. */
+    val thumbnailPlainUrl: String? = null,
 ) {
     val isImage: Boolean get() = mimeType.startsWith("image")
     val isVideo: Boolean get() = mimeType.startsWith("video")
@@ -98,6 +104,8 @@ fun BaseMessage.toMessageItem(myUserId: String?, status: DeliveryStatus): Messag
             mimeType = file.type,
             size = file.size,
             thumbnailUrl = file.thumbnails.firstOrNull()?.url,
+            plainUrl = file.plainUrl,
+            thumbnailPlainUrl = file.thumbnails.firstOrNull()?.plainUrl,
         )
     }
     return MessageItem(
@@ -112,6 +120,7 @@ fun BaseMessage.toMessageItem(myUserId: String?, status: DeliveryStatus): Messag
         isMine = sender?.userId != null && sender?.userId == myUserId,
         senderName = sender?.nickname.orEmpty().ifBlank { sender?.userId.orEmpty() },
         senderProfileUrl = sender?.profileUrl.orEmpty(),
+        senderProfileCacheKey = sender?.plainProfileImageUrl.orEmpty(),
         text = message,
         createdAt = createdAt,
         isEdited = updatedAt > 0,

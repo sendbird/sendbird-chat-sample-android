@@ -18,5 +18,6 @@ import kotlinx.serialization.Serializable
 @Serializable data class OpenChatDestination(val channelUrl: String)
 @Serializable data class ParticipantListDestination(val channelUrl: String)
 
-@Serializable data class PhotoViewerDestination(val url: String, val title: String)
+/** [plainUrl] is [url] without the auth token, or empty for a local file. */
+@Serializable data class PhotoViewerDestination(val url: String, val plainUrl: String, val title: String)
 @Serializable data class VideoPlayerDestination(val url: String, val title: String)

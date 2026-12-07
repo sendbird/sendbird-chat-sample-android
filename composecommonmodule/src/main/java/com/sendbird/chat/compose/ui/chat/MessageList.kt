@@ -60,6 +60,7 @@ import com.sendbird.chat.compose.ui.components.Avatar
 import com.sendbird.chat.compose.ui.components.ListLoadingFooter
 import com.sendbird.chat.compose.ui.components.LoadError
 import com.sendbird.chat.compose.ui.components.rememberDayText
+import com.sendbird.chat.compose.ui.components.rememberImageModel
 import com.sendbird.chat.compose.ui.components.rememberTimeText
 import com.sendbird.chat.compose.ui.theme.SampleTheme
 
@@ -171,7 +172,7 @@ private fun MessageRow(
     ) {
         if (!item.isMine) {
             if (item.showSender) {
-                Avatar(item.senderProfileUrl, contentDescription = null, size = 32.dp)
+                Avatar(item.senderProfileUrl, contentDescription = null, cacheKey = item.senderProfileCacheKey, size = 32.dp)
             } else {
                 Spacer(Modifier.width(32.dp))
             }
@@ -338,7 +339,11 @@ private fun UrlPreviewCard(preview: UrlPreview) {
 private fun FileContent(file: FileInfo) {
     when {
         file.isImage -> AsyncImage(
-            model = file.thumbnailUrl ?: file.url,
+            model = if (file.thumbnailUrl != null) {
+                rememberImageModel(file.thumbnailUrl, file.thumbnailPlainUrl)
+            } else {
+                rememberImageModel(file.url, file.plainUrl)
+            },
             contentDescription = stringResource(R.string.photo),
             contentScale = ContentScale.Crop,
             modifier = Modifier.size(width = 220.dp, height = 180.dp),
@@ -349,7 +354,7 @@ private fun FileContent(file: FileInfo) {
         ) {
             if (file.thumbnailUrl != null) {
                 AsyncImage(
-                    model = file.thumbnailUrl,
+                    model = rememberImageModel(file.thumbnailUrl, file.thumbnailPlainUrl),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.matchParentSize(),

@@ -54,6 +54,8 @@ data class ScheduledRow(
     /** The text of a text message, or the name of a file. */
     val text: String,
     val imageUrl: String?,
+    /** [imageUrl] without the auth token, which keys the image in the caches. */
+    val imageCacheKey: String?,
     val scheduledAt: Long,
 )
 
@@ -208,11 +210,14 @@ class ScheduledMessagesViewModel(
 private fun BaseMessage.toScheduledRow(): ScheduledRow? {
     val info = scheduledInfo ?: return null
     val file = this as? FileMessage
+    val image = file?.takeIf { it.type.startsWith("image") }
+    val thumbnail = image?.thumbnails?.firstOrNull()
     return ScheduledRow(
         scheduledMessageId = info.scheduledMessageId,
         isFile = file != null,
         text = file?.name ?: message,
-        imageUrl = file?.takeIf { it.type.startsWith("image") }?.let { it.thumbnails.firstOrNull()?.url ?: it.url },
+        imageUrl = thumbnail?.url ?: image?.url,
+        imageCacheKey = thumbnail?.plainUrl ?: image?.plainUrl,
         scheduledAt = info.scheduledAt,
     )
 }

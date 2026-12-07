@@ -37,17 +37,40 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
 import com.sendbird.chat.compose.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 
+/**
+ * The model for an image of a Sendbird file or user, keyed in the memory and disk caches on
+ * [cacheKey]. With file encryption on, the URL of a file, a thumbnail or a profile image carries the
+ * auth token (eKey) of the current connection, which changes at every connection. The plain URL
+ * (plainUrl, plainProfileImageUrl) stays the same, so pass it as [cacheKey] and a cached image is
+ * used again. Without one, Coil keys the image on [url].
+ */
+@Composable
+fun rememberImageModel(url: String?, cacheKey: String?): Any? {
+    val context = LocalPlatformContext.current
+    return remember(context, url, cacheKey) {
+        if (url.isNullOrBlank() || cacheKey.isNullOrBlank()) {
+            url
+        } else {
+            ImageRequest.Builder(context).data(url).memoryCacheKey(cacheKey).diskCacheKey(cacheKey).build()
+        }
+    }
+}
+
+/** @param cacheKey The plain profile URL, see [rememberImageModel]. */
 @Composable
 fun Avatar(
     url: String?,
     contentDescription: String?,
     modifier: Modifier = Modifier,
+    cacheKey: String? = null,
     size: Dp = 40.dp,
 ) {
     val shape = Modifier
@@ -64,7 +87,7 @@ fun Avatar(
         }
     } else {
         AsyncImage(
-            model = url,
+            model = rememberImageModel(url, cacheKey),
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
             modifier = modifier.then(shape),

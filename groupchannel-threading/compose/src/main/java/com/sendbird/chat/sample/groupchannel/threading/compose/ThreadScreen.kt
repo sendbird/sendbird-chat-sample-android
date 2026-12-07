@@ -115,7 +115,7 @@ fun ThreadScreen(viewModel: ThreadViewModel, onBack: () -> Unit) {
 @Composable
 private fun ThreadMessageRow(message: ThreadMessage, modifier: Modifier = Modifier) {
     Row(modifier) {
-        Avatar(message.senderProfileUrl, contentDescription = null, size = 32.dp)
+        Avatar(message.senderProfileUrl, contentDescription = null, cacheKey = message.senderProfileCacheKey, size = 32.dp)
         Spacer(Modifier.width(12.dp))
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {

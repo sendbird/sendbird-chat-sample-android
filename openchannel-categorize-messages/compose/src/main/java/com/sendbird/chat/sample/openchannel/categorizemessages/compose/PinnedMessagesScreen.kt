@@ -36,6 +36,8 @@ data class PinnedMessageItem(
     val messageId: Long,
     val senderName: String,
     val senderProfileUrl: String,
+    /** The profile URL without the auth token, which keys the image in the caches. */
+    val senderProfileCacheKey: String,
     /** The text of a text message, or the name of a file. */
     val text: String,
     val createdAt: Long,
@@ -45,6 +47,7 @@ private fun BaseMessage.toPinnedItem() = PinnedMessageItem(
     messageId = messageId,
     senderName = sender?.nickname.orEmpty().ifBlank { sender?.userId.orEmpty() },
     senderProfileUrl = sender?.profileUrl.orEmpty(),
+    senderProfileCacheKey = sender?.plainProfileImageUrl.orEmpty(),
     text = (this as? FileMessage)?.name ?: message,
     createdAt = createdAt,
 )
@@ -85,7 +88,7 @@ fun PinnedMessagesScreen(viewModel: PinnedMessagesViewModel, onBack: () -> Unit)
     ) { padding ->
         PagedList(state, onLoadMore = viewModel::loadMore, key = { it.messageId }, contentPadding = padding) { message ->
             ListItem(
-                leadingContent = { Avatar(message.senderProfileUrl, contentDescription = null) },
+                leadingContent = { Avatar(message.senderProfileUrl, contentDescription = null, cacheKey = message.senderProfileCacheKey) },
                 overlineContent = { Text(message.senderName) },
                 supportingContent = { Text(rememberListTimestampText(message.createdAt)) },
             ) {

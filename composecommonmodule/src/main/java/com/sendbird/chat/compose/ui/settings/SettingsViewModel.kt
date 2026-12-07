@@ -31,6 +31,8 @@ data class SettingsUiState(
     val userId: String = "",
     val nickname: String = "",
     val profileUrl: String = "",
+    /** The profile URL without the auth token, see [rememberImageModel]. */
+    val profileCacheKey: String = "",
     val isUpdatingProfile: Boolean = false,
     val pushEnabled: Boolean = true,
     /** True until the push trigger option has been read from the server, and while it is saved. */
@@ -92,7 +94,14 @@ class SettingsViewModel(
 
     private fun refreshUser() {
         val user = SendbirdChat.currentUser ?: return
-        _state.update { it.copy(userId = user.userId, nickname = user.nickname, profileUrl = user.profileUrl) }
+        _state.update {
+            it.copy(
+                userId = user.userId,
+                nickname = user.nickname,
+                profileUrl = user.profileUrl,
+                profileCacheKey = user.plainProfileImageUrl,
+            )
+        }
     }
 
     fun saveNickname(nickname: String) {

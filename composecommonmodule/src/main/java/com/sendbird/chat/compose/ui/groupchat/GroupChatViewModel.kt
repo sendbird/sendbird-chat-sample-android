@@ -49,6 +49,7 @@ import com.sendbird.chat.compose.data.copyToUploads
 import com.sendbird.chat.compose.data.deleteUpload
 import com.sendbird.chat.compose.data.events
 import com.sendbird.chat.compose.data.receivedMessages
+import com.sendbird.chat.compose.data.reconnections
 import com.sendbird.chat.compose.data.toFileMessageParams
 import com.sendbird.chat.compose.ui.chat.ChatItem
 import com.sendbird.chat.compose.ui.chat.DeliveryStatus
@@ -198,6 +199,12 @@ class GroupChatViewModel(
         }
         viewModelScope.launch {
             receivedMessages(channelUrl).collect(::onMessageReceived)
+        }
+        viewModelScope.launch {
+            // The SDK replaces eKey at every connection, and it is empty after a login with the cached
+            // user while offline. FileMessage.url and User.profileUrl read the current one, so
+            // rebuilding the items gives the images a URL that the server accepts.
+            reconnections().collect { requestRebuild() }
         }
         viewModelScope.launch {
             // Also returns the cached channel while offline.

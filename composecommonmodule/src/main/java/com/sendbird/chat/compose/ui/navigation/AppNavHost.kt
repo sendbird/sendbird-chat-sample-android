@@ -137,7 +137,9 @@ fun AppNavHost(
                 onBack = { navController.popIfCurrent(entry) },
                 onOpenMembers = { navController.navigateFrom(entry, MemberListDestination(route.channelUrl)) },
                 onInviteMembers = { navController.navigateFrom(entry, InviteMembersDestination(route.channelUrl)) },
-                onOpenPhoto = { url, title -> navController.navigateFrom(entry, PhotoViewerDestination(url, title)) },
+                onOpenPhoto = { url, plainUrl, title ->
+                    navController.navigateFrom(entry, PhotoViewerDestination(url, plainUrl, title))
+                },
                 onOpenVideo = { url, title -> navController.navigateFrom(entry, VideoPlayerDestination(url, title)) },
             )
         }
@@ -179,7 +181,9 @@ fun AppNavHost(
                 viewModel = viewModel { OpenChatViewModel(createSavedStateHandle(), appContext, appContainer.appScope, appContainer.customization) },
                 onBack = { navController.popIfCurrent(entry) },
                 onOpenParticipants = { navController.navigateFrom(entry, ParticipantListDestination(route.channelUrl)) },
-                onOpenPhoto = { url, title -> navController.navigateFrom(entry, PhotoViewerDestination(url, title)) },
+                onOpenPhoto = { url, plainUrl, title ->
+                    navController.navigateFrom(entry, PhotoViewerDestination(url, plainUrl, title))
+                },
                 onOpenVideo = { url, title -> navController.navigateFrom(entry, VideoPlayerDestination(url, title)) },
             )
         }
@@ -192,7 +196,12 @@ fun AppNavHost(
 
         signedIn<PhotoViewerDestination>(sessionState, splash) { entry ->
             val route = entry.toRoute<PhotoViewerDestination>()
-            PhotoViewerScreen(url = route.url, title = route.title, onBack = { navController.popIfCurrent(entry) })
+            PhotoViewerScreen(
+                url = route.url,
+                plainUrl = route.plainUrl,
+                title = route.title,
+                onBack = { navController.popIfCurrent(entry) },
+            )
         }
         signedIn<VideoPlayerDestination>(sessionState, splash) { entry ->
             val route = entry.toRoute<VideoPlayerDestination>()

@@ -95,7 +95,7 @@ fun rememberAttachmentPickers(onPicked: (Uri) -> Unit): AttachmentPickers {
 
 @Composable
 fun rememberFileOpener(
-    onOpenPhoto: (url: String, title: String) -> Unit,
+    onOpenPhoto: (url: String, plainUrl: String, title: String) -> Unit,
     onOpenVideo: (url: String, title: String) -> Unit,
 ): (FileInfo) -> Unit {
     val uriHandler = LocalUriHandler.current
@@ -105,7 +105,7 @@ fun rememberFileOpener(
         { file ->
             when {
                 file.url.isBlank() -> Unit
-                file.isImage -> currentOnOpenPhoto(file.url, file.name)
+                file.isImage -> currentOnOpenPhoto(file.url, file.plainUrl, file.name)
                 file.isVideo -> currentOnOpenVideo(file.url, file.name)
                 else -> runCatching { uriHandler.openUri(file.url) }
             }

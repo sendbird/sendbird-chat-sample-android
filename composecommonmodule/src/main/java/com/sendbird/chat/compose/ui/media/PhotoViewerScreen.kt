@@ -21,11 +21,22 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import coil3.compose.AsyncImage
+import com.sendbird.android.SendbirdChat
 import com.sendbird.chat.compose.R
 import com.sendbird.chat.compose.ui.components.BackTopAppBar
+import com.sendbird.chat.compose.ui.components.rememberImageModel
 
+/**
+ * @param url The URL when the photo was opened. With file encryption on, its auth token may be of an
+ *            earlier connection, for example when the system restored this screen after process
+ *            death, so the URL is built again with the current token, as FileMessage.url does.
+ * @param plainUrl [url] without the auth token, which keys the photo in the image caches.
+ */
 @Composable
-fun PhotoViewerScreen(url: String, title: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun PhotoViewerScreen(url: String, plainUrl: String, title: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val currentUrl = remember(url, plainUrl) {
+        if (plainUrl.isNotEmpty() && url != plainUrl) "$plainUrl?auth=${SendbirdChat.eKey}" else url
+    }
     // Saved, so that the zoom survives a rotation.
     var scale by rememberSaveable { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -43,7 +54,7 @@ fun PhotoViewerScreen(url: String, title: String, onBack: () -> Unit, modifier: 
                 .transformable(transformState),
         ) {
             AsyncImage(
-                model = url,
+                model = rememberImageModel(currentUrl, plainUrl),
                 contentDescription = stringResource(R.string.photo),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier

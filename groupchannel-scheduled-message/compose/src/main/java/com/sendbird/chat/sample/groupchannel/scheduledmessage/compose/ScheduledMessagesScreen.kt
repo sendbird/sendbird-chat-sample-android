@@ -53,6 +53,7 @@ import java.text.DateFormat
 import java.util.Calendar
 import java.util.Date
 import com.sendbird.chat.compose.R as CommonR
+import com.sendbird.chat.compose.ui.components.rememberImageModel
 
 @Composable
 fun ScheduledMessagesScreen(viewModel: ScheduledMessagesViewModel, onBack: () -> Unit) {
@@ -137,7 +138,7 @@ private fun ScheduledRowItem(row: ScheduledRow, onClick: () -> Unit) {
         trailingContent = row.imageUrl?.let { url ->
             {
                 AsyncImage(
-                    model = url,
+                    model = rememberImageModel(url, row.imageCacheKey),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)),

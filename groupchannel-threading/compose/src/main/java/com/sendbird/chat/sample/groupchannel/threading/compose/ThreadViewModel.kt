@@ -39,6 +39,8 @@ data class ThreadMessage(
     val messageId: Long,
     val senderName: String,
     val senderProfileUrl: String,
+    /** The profile URL without the auth token, which keys the image in the caches. */
+    val senderProfileCacheKey: String,
     val text: String,
     val createdAt: Long,
 )
@@ -153,6 +155,7 @@ private fun BaseMessage.toThreadMessage() = ThreadMessage(
     messageId = messageId,
     senderName = sender?.nickname.orEmpty().ifBlank { sender?.userId.orEmpty() },
     senderProfileUrl = sender?.profileUrl.orEmpty(),
+    senderProfileCacheKey = sender?.plainProfileImageUrl.orEmpty(),
     text = previewText(),
     createdAt = createdAt,
 )

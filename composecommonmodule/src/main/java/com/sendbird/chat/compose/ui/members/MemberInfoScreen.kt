@@ -97,7 +97,12 @@ fun MemberInfoScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(24.dp))
-            Avatar(user.profileUrl, contentDescription = stringResource(R.string.profile_image), size = 96.dp)
+            Avatar(
+                user.profileUrl,
+                contentDescription = stringResource(R.string.profile_image),
+                cacheKey = user.profileCacheKey,
+                size = 96.dp,
+            )
             Spacer(Modifier.height(12.dp))
             Text(user.nickname.ifBlank { user.userId }, style = MaterialTheme.typography.headlineSmall)
             Text(user.userId, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

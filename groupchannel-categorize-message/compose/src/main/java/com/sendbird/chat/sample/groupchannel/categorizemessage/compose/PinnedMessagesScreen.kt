@@ -33,6 +33,7 @@ import com.sendbird.chat.compose.ui.QueryPager
 import com.sendbird.chat.compose.ui.components.Avatar
 import com.sendbird.chat.compose.ui.components.BackTopAppBar
 import com.sendbird.chat.compose.ui.components.PagedList
+import com.sendbird.chat.compose.ui.components.rememberImageModel
 import com.sendbird.chat.compose.ui.components.rememberListTimestampText
 import kotlinx.coroutines.flow.StateFlow
 
@@ -41,20 +42,27 @@ data class MessageRow(
     val messageId: Long,
     val senderName: String,
     val senderProfileUrl: String,
+    /** The profile URL without the auth token, which keys the image in the caches. */
+    val senderProfileCacheKey: String,
     /** The text of a text message, or the name of a file. */
     val text: String,
     val imageUrl: String?,
+    /** [imageUrl] without the auth token. */
+    val imageCacheKey: String?,
     val createdAt: Long,
 )
 
 fun BaseMessage.toMessageRow(): MessageRow {
-    val file = this as? FileMessage
+    val image = (this as? FileMessage)?.takeIf { it.type.startsWith("image") }
+    val thumbnail = image?.thumbnails?.firstOrNull()
     return MessageRow(
         messageId = messageId,
         senderName = sender?.nickname.orEmpty().ifBlank { sender?.userId.orEmpty() },
         senderProfileUrl = sender?.profileUrl.orEmpty(),
-        text = file?.name ?: message,
-        imageUrl = file?.takeIf { it.type.startsWith("image") }?.let { it.thumbnails.firstOrNull()?.url ?: it.url },
+        senderProfileCacheKey = sender?.plainProfileImageUrl.orEmpty(),
+        text = (this as? FileMessage)?.name ?: message,
+        imageUrl = thumbnail?.url ?: image?.url,
+        imageCacheKey = thumbnail?.plainUrl ?: image?.plainUrl,
         createdAt = createdAt,
     )
 }
@@ -103,13 +111,13 @@ fun PinnedMessagesScreen(viewModel: PinnedMessagesViewModel, onBack: () -> Unit)
 @Composable
 private fun MessageRowItem(row: MessageRow) {
     ListItem(
-        leadingContent = { Avatar(row.senderProfileUrl, contentDescription = null) },
+        leadingContent = { Avatar(row.senderProfileUrl, contentDescription = null, cacheKey = row.senderProfileCacheKey) },
         supportingContent = {
             Column {
                 Text(row.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 if (row.imageUrl != null) {
                     AsyncImage(
-                        model = row.imageUrl,
+                        model = rememberImageModel(row.imageUrl, row.imageCacheKey),
                         contentDescription = row.text,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.padding(top = 4.dp).size(160.dp).clip(RoundedCornerShape(8.dp)),

@@ -72,7 +72,7 @@ fun GroupChatRoute(
     onBack: () -> Unit,
     onOpenMembers: () -> Unit,
     onInviteMembers: () -> Unit,
-    onOpenPhoto: (url: String, title: String) -> Unit,
+    onOpenPhoto: (url: String, plainUrl: String, title: String) -> Unit,
     onOpenVideo: (url: String, title: String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()

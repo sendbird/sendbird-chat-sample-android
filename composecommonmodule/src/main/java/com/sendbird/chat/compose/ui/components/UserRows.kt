@@ -16,9 +16,12 @@ data class UserItem(
     val userId: String,
     val nickname: String,
     val profileUrl: String,
+    /** The profile URL without the auth token, see [rememberImageModel]. */
+    val profileCacheKey: String = "",
 )
 
-fun User.toUserItem() = UserItem(userId = userId, nickname = nickname, profileUrl = profileUrl)
+fun User.toUserItem() =
+    UserItem(userId = userId, nickname = nickname, profileUrl = profileUrl, profileCacheKey = plainProfileImageUrl)
 
 @Composable
 fun UserRow(
@@ -29,7 +32,7 @@ fun UserRow(
     trailing: @Composable (() -> Unit)? = null,
 ) {
     // Decorative: the name next to it already identifies the user.
-    val leading: @Composable () -> Unit = { Avatar(user.profileUrl, contentDescription = null) }
+    val leading: @Composable () -> Unit = { Avatar(user.profileUrl, contentDescription = null, cacheKey = user.profileCacheKey) }
     val supporting: (@Composable () -> Unit)? =
         supportingText?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
     val headline: @Composable () -> Unit = {
@@ -70,7 +73,7 @@ fun SelectableUserList(
         ListItem(
             checked = selected,
             onCheckedChange = { onToggle(user.userId) },
-            leadingContent = { Avatar(user.profileUrl, contentDescription = null) },
+            leadingContent = { Avatar(user.profileUrl, contentDescription = null, cacheKey = user.profileCacheKey) },
             trailingContent = { Checkbox(checked = selected, onCheckedChange = null) },
             supportingContent = { Text(user.userId, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         ) {

@@ -191,7 +191,12 @@ private fun ProfileSection(state: SettingsUiState, onChangeImage: () -> Unit, on
         Modifier.fillMaxWidth().padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Avatar(url = state.profileUrl, contentDescription = stringResource(R.string.profile_image), size = 96.dp)
+        Avatar(
+            url = state.profileUrl,
+            contentDescription = stringResource(R.string.profile_image),
+            cacheKey = state.profileCacheKey,
+            size = 96.dp,
+        )
         TextButton(onClick = onChangeImage, enabled = !state.isUpdatingProfile) {
             Text(stringResource(R.string.change_profile_image))
         }
