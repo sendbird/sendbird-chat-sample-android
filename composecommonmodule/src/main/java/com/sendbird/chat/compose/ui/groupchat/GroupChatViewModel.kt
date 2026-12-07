@@ -297,6 +297,7 @@ class GroupChatViewModel(
             is MessageCollectionEvent.ChannelUpdated -> {
                 updateChannelInfo(groupChannel)
                 requestRebuild() // Read and delivery receipts are part of the channel.
+                customization.onGroupChannelUpdated(groupChannel, handle)
             }
             // Also when the current user left the channel or was banned from it.
             MessageCollectionEvent.ChannelDeleted -> _events.trySend(GroupChatEvent.Close)

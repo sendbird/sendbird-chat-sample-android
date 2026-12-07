@@ -107,6 +107,12 @@ open class SampleCustomization {
      */
     open suspend fun onMessageSent(message: BaseMessage, chat: ChatHandle) = Unit
 
+    /**
+     * Called on the main thread when the message collection of a group chat reports a change of the
+     * channel, also for the changes of the time offline, which raise no channel handler events.
+     */
+    open fun onGroupChannelUpdated(channel: GroupChannel, chat: ChatHandle) = Unit
+
     /** Shown under a message bubble. */
     @Composable
     open fun MessageAccessory(item: MessageItem, chat: ChatHandle) = Unit

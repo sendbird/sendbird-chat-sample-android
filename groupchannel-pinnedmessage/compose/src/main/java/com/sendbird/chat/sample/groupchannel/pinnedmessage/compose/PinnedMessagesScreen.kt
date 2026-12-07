@@ -27,6 +27,7 @@ import com.sendbird.android.ktx.extension.message.query.awaitNext
 import com.sendbird.android.message.BaseMessage
 import com.sendbird.android.message.FileMessage
 import com.sendbird.android.params.PinnedMessageListQueryParams
+import com.sendbird.chat.compose.data.reconnections
 import com.sendbird.chat.compose.ui.PageSource
 import com.sendbird.chat.compose.ui.PagedState
 import com.sendbird.chat.compose.ui.QueryPager
@@ -35,6 +36,9 @@ import com.sendbird.chat.compose.ui.components.BackTopAppBar
 import com.sendbird.chat.compose.ui.components.PagedList
 import com.sendbird.chat.compose.ui.components.rememberListTimestampText
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.launch
 
 @Immutable
 data class MessageRow(
@@ -59,7 +63,7 @@ fun BaseMessage.toMessageRow(): MessageRow {
     )
 }
 
-/** The pinned messages of a channel, from the server. */
+/** The pinned messages of a channel, from the server. Loaded again when the pins change. */
 class PinnedMessagesViewModel(channelUrl: String) : ViewModel() {
 
     private val pager = QueryPager(viewModelScope) {
@@ -72,6 +76,10 @@ class PinnedMessagesViewModel(channelUrl: String) : ViewModel() {
 
     init {
         pager.loadMore()
+        viewModelScope.launch {
+            // The pin events of the time offline are not sent again.
+            merge(pinUpdates(channelUrl).map { }, reconnections()).collect { pager.refresh() }
+        }
     }
 
     fun loadMore() = pager.loadMore()

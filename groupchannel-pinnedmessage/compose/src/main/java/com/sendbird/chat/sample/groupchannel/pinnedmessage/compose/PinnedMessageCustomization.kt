@@ -114,17 +114,19 @@ class PinnedMessageCustomization(private val context: Context) : SampleCustomiza
     /** Follows the pins of the channel and shows its last pinned message. */
     override suspend fun onChatOpened(chat: ChatHandle) = coroutineScope {
         launch {
-            pinUpdates(chat.channelUrl).collect { channel ->
-                savePins(channel)
-                chat.refresh()
-            }
+            pinUpdates(chat.channelUrl).collect { channel -> if (savePins(channel)) chat.refresh() }
         }
         runCatchingCancellable { GroupChannel.awaitGetChannel(chat.channelUrl) }
-            .onSuccess { channel ->
-                savePins(channel)
-                chat.refresh()
-            }
+            .onSuccess { channel -> if (savePins(channel)) chat.refresh() }
         Unit
+    }
+
+    /**
+     * The pin events are sent only while connected. The pins changed while offline come with the
+     * changes of the channel.
+     */
+    override fun onGroupChannelUpdated(channel: GroupChannel, chat: ChatHandle) {
+        if (savePins(channel)) chat.refresh()
     }
 
     @Composable
@@ -160,15 +162,17 @@ class PinnedMessageCustomization(private val context: Context) : SampleCustomiza
                 // The pin event can come later, so the channel is fetched to show the change at once.
                 channel.awaitRefresh()
             }.onSuccess {
-                savePins(channel)
-                chat.refresh()
+                if (savePins(channel)) chat.refresh()
             }.onFailure { chat.showMessage(it.toUserMessage()) }
         }
     }
 
-    private fun savePins(channel: GroupChannel) {
+    /** Returns true when the pins changed. */
+    private fun savePins(channel: GroupChannel): Boolean {
         val pins = ChannelPins(channel.pinnedMessageIds.toSet(), channel.lastPinnedMessage?.toMessageRow())
+        if (pinsByChannel.value[channel.url] == pins) return false
         pinsByChannel.update { it + (channel.url to pins) }
+        return true
     }
 }
 
@@ -191,7 +195,8 @@ private fun LastPinnedBanner(message: MessageRow, onClick: () -> Unit, onClose: 
     }
 }
 
-private fun pinUpdates(channelUrl: String): Flow<GroupChannel> = callbackFlow {
+/** The channel each time its pins change. Sent only while connected. */
+internal fun pinUpdates(channelUrl: String): Flow<GroupChannel> = callbackFlow {
     val handlerId = "pins-${UUID.randomUUID()}"
     SendbirdChat.addChannelHandler(handlerId, object : GroupChannelHandler() {
         override fun onMessageReceived(channel: BaseChannel, message: BaseMessage) = Unit
