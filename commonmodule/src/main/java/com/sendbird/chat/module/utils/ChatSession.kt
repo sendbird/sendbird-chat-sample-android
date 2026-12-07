@@ -7,13 +7,29 @@ import com.sendbird.android.exception.SendbirdError
 import com.sendbird.android.exception.SendbirdException
 import com.sendbird.android.handler.ConnectionHandler
 import com.sendbird.chat.module.ui.base.BaseApplication
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.util.UUID
+
+/** The state of SendbirdChat.init(), which [BaseApplication] runs. */
+sealed interface InitState {
+    data object Running : InitState
+
+    /** Also after a failure that only turned local caching off. The SDK can be used. */
+    data object Finished : InitState
+
+    /** The SDK could not start, even after a few retries. It can't be used until init runs again. */
+    data class Failed(val error: SendbirdException) : InitState
+}
 
 /** The session of the saved user, shared by every screen. */
 object ChatSession {
@@ -45,6 +61,30 @@ object ChatSession {
 
     // Touched only on the main thread, where the SDK calls back by default.
     private val actionsWaitingForLogin = mutableListOf<(loggedIn: Boolean) -> Unit>()
+
+    private val mainScope = MainScope()
+    private val initState = MutableStateFlow<InitState>(InitState.Running)
+    private var restartInit: () -> Unit = {}
+
+    /** Called by [BaseApplication]. [restart] runs init again. */
+    internal fun onInitStateChanged(state: InitState, restart: () -> Unit) {
+        initState.value = state
+        restartInit = restart
+    }
+
+    /**
+     * Runs [action] once SendbirdChat.init() has finished, right away in most cases. connect() and
+     * the other calls throw while init has not been called or could not start the SDK. When init
+     * failed before, this runs it again. [action] gets the error when the SDK could not start.
+     */
+    @MainThread
+    fun whenInitialized(action: (error: SendbirdException?) -> Unit) {
+        if (initState.value is InitState.Failed) restartInit()
+        mainScope.launch(Dispatchers.Main.immediate) {
+            val state = initState.first { it !is InitState.Running }
+            action((state as? InitState.Failed)?.error)
+        }
+    }
 
     private val _rejections = MutableSharedFlow<SendbirdException>(extraBufferCapacity = 1)
 
@@ -89,15 +129,25 @@ object ChatSession {
         actionsWaitingForLogin += action
         if (actionsWaitingForLogin.size > 1) return
 
-        SendbirdChat.connect(userId) { user, e ->
-            if (user == null && e != null && isRejected(e)) {
-                SharedPreferenceUtils.clear()
-                _rejections.tryEmit(e)
+        whenInitialized { initError ->
+            if (initError != null) {
+                finishWaitingForLogin(loggedIn = false)
+                return@whenInitialized
             }
-            val actions = actionsWaitingForLogin.toList()
-            actionsWaitingForLogin.clear()
-            actions.forEach { it(user != null) }
+            SendbirdChat.connect(userId) { user, e ->
+                if (user == null && e != null && isRejected(e)) {
+                    SharedPreferenceUtils.clear()
+                    _rejections.tryEmit(e)
+                }
+                finishWaitingForLogin(loggedIn = user != null)
+            }
         }
+    }
+
+    private fun finishWaitingForLogin(loggedIn: Boolean) {
+        val actions = actionsWaitingForLogin.toList()
+        actionsWaitingForLogin.clear()
+        actions.forEach { it(loggedIn) }
     }
 
     /**

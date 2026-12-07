@@ -11,8 +11,8 @@ import com.sendbird.chat.module.utils.showToast
  */
 class GroupChannelApplication : BaseApplication() {
 
-    override fun sendbirdChatInit() {
-        super.sendbirdChatInit()
+    /** The SDK can't take a handler before init has started it. */
+    override fun onSdkReady() {
         SendbirdChat.addConnectionHandler(CONNECTION_HANDLER_ID, object : ConnectionHandler {
             override fun onConnected(userId: String) {
                 showToast(R.string.connected_msg)

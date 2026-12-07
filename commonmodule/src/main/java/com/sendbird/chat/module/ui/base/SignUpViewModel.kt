@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import com.sendbird.android.SendbirdChat
 import com.sendbird.chat.module.R
+import com.sendbird.chat.module.utils.ChatSession
 import com.sendbird.chat.module.utils.SharedPreferenceUtils
 import com.sendbird.chat.module.utils.getString
 import kotlinx.coroutines.channels.Channel
@@ -37,14 +38,21 @@ class SignUpViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         _isConnecting.value = true
-        SendbirdChat.connect(userId) { user, e ->
-            if (user == null) {
+        ChatSession.whenInitialized { initError ->
+            if (initError != null) {
                 _isConnecting.value = false
-                _events.trySend(SignUpEvent.ShowError("${e?.message}"))
-                return@connect
+                _events.trySend(SignUpEvent.ShowError("${initError.message}"))
+                return@whenInitialized
             }
-            SharedPreferenceUtils.userId = user.userId
-            _events.trySend(SignUpEvent.SignedIn(isNicknameRequired = user.nickname.isBlank()))
+            SendbirdChat.connect(userId) { user, e ->
+                if (user == null) {
+                    _isConnecting.value = false
+                    _events.trySend(SignUpEvent.ShowError("${e?.message}"))
+                    return@connect
+                }
+                SharedPreferenceUtils.userId = user.userId
+                _events.trySend(SignUpEvent.SignedIn(isNicknameRequired = user.nickname.isBlank()))
+            }
         }
     }
 }

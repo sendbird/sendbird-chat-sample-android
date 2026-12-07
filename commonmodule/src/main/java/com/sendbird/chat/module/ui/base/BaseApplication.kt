@@ -2,36 +2,65 @@ package com.sendbird.chat.module.ui.base
 
 import android.app.Application
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import com.sendbird.android.LogLevel
 import com.sendbird.android.SendbirdChat
+import com.sendbird.android.exception.SendbirdError
 import com.sendbird.android.exception.SendbirdException
 import com.sendbird.android.handler.InitResultHandler
 import com.sendbird.android.params.InitParams
 import com.sendbird.chat.module.utils.ChatSession
+import com.sendbird.chat.module.utils.InitState
 import com.sendbird.chat.module.utils.SharedPreferenceUtils
 import com.sendbird.chat.module.utils.showToast
 import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 const val SENDBIRD_APP_ID = "9636C4B7-4F4E-4024-A076-B531C21EF4AF" // US-1 Demo
 
 open class BaseApplication : Application() {
-    private val _isInitialized = MutableStateFlow(false)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var initAttempts = 0
 
-    /** True once SendbirdChat.init() has finished, whether it succeeded or not. */
-    val isInitialized: StateFlow<Boolean> = _isInitialized.asStateFlow()
-
-    /** For the samples that override [sendbirdChatInit]. Call it once the init has finished. */
-    protected fun onInitFinished() {
-        _isInitialized.value = true
+    /**
+     * For the samples that override [sendbirdChatInit]. Call it on the main thread once each init has
+     * finished, with the error of a failed one.
+     *
+     * When the SDK could not start, it reports ERR_INITIALIZATION_CANCELED and asks to call init()
+     * again, which this does a few times, waiting longer each time. Until then connect() throws.
+     * Other failures turn local caching off, and the app still works.
+     */
+    protected fun onInitFinished(e: SendbirdException? = null) {
+        if (e?.code != SendbirdError.ERR_INITIALIZATION_CANCELED) {
+            initAttempts = 0
+            ChatSession.onInitStateChanged(InitState.Finished, ::restartInit)
+            onSdkReady()
+            return
+        }
+        Log.w(TAG, "SendbirdChat.init() could not start the SDK", e)
+        initAttempts++
+        if (initAttempts < MAX_INIT_ATTEMPTS) {
+            mainHandler.postDelayed(::sendbirdChatInit, INIT_RETRY_DELAY_MS shl (initAttempts - 1))
+        } else {
+            initAttempts = 0
+            ChatSession.onInitStateChanged(InitState.Failed(e), ::restartInit)
+        }
     }
+
+    private fun restartInit() {
+        ChatSession.onInitStateChanged(InitState.Running, ::restartInit)
+        sendbirdChatInit()
+    }
+
+    /** Called on the main thread each time init has finished and the SDK can be used. */
+    protected open fun onSdkReady() = Unit
 
     override fun onCreate() {
         super.onCreate()
         SharedPreferenceUtils.init(applicationContext)
+        ChatSession.onInitStateChanged(InitState.Running, ::restartInit)
         sendbirdChatInit()
         MainScope().launch {
             ChatSession.rejections.collect { e ->
@@ -50,8 +79,7 @@ open class BaseApplication : Application() {
         SendbirdChat.init(
             initParams,
             object : InitResultHandler {
-                // With useCaching, a failed init turns local caching off, and the app still works.
-                override fun onInitFailed(e: SendbirdException) = onInitFinished()
+                override fun onInitFailed(e: SendbirdException) = onInitFinished(e)
 
                 // Not called without useCaching.
                 override fun onMigrationStarted() = Unit
@@ -69,4 +97,9 @@ open class BaseApplication : Application() {
         onFinished()
     }
 
+    private companion object {
+        const val TAG = "BaseApplication"
+        const val MAX_INIT_ATTEMPTS = 3
+        const val INIT_RETRY_DELAY_MS = 1000L
+    }
 }

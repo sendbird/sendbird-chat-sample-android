@@ -26,9 +26,10 @@ class CachingApplication : BaseApplication() {
                 // onInitSucceed() or onInitFailed() follows.
                 override fun onMigrationStarted() = Unit
 
-                // The SDK turns local caching off, and the app still works without it.
+                // The SDK turns local caching off, and the app still works without it, unless the
+                // SDK could not start. onInitFinished() then runs init again.
                 override fun onInitFailed(e: SendbirdException) {
-                    onInitFinished()
+                    onInitFinished(e)
                 }
 
                 override fun onInitSucceed() {

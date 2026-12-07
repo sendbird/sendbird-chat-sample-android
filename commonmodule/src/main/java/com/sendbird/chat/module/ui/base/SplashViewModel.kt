@@ -4,13 +4,13 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.sendbird.android.SendbirdChat
+import com.sendbird.android.exception.SendbirdException
 import com.sendbird.chat.module.utils.ChatSession
 import com.sendbird.chat.module.utils.SharedPreferenceUtils
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Where the splash screen goes once the saved user has logged in, or failed to. */
@@ -30,11 +30,16 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
 
     private var isLoggingIn = false
 
+    /** Set when the SDK could not start. */
+    private var initError: SendbirdException? = null
+
     init {
-        viewModelScope.launch {
-            (application as BaseApplication).isInitialized.first { it }
-            delay(SPLASH_DURATION_MS)
-            _isReady.value = true
+        ChatSession.whenInitialized { e ->
+            initError = e
+            viewModelScope.launch {
+                delay(SPLASH_DURATION_MS)
+                _isReady.value = true
+            }
         }
     }
 
@@ -45,6 +50,11 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
      */
     fun login() {
         if (isLoggingIn || _result.value != null) return
+        initError?.let { e ->
+            // The app closes, and init runs again when it is opened.
+            _result.value = SplashResult(SplashResult.Next.CLOSE, e.message)
+            return
+        }
         val userId = SharedPreferenceUtils.userId
         if (userId.isNullOrBlank()) {
             _result.value = SplashResult(SplashResult.Next.SIGN_UP)
