@@ -50,6 +50,7 @@ import com.sendbird.chat.compose.data.reconnections
 import com.sendbird.chat.compose.data.toFileMessageParams
 import com.sendbird.chat.compose.ui.chat.ChatItem
 import com.sendbird.chat.compose.ui.chat.DeliveryStatus
+import com.sendbird.chat.compose.ui.chat.LatestMessage
 import com.sendbird.chat.compose.ui.chat.MessageItem
 import com.sendbird.chat.compose.ui.chat.ViewModelChatHandle
 import com.sendbird.chat.compose.ui.chat.baseStatus
@@ -94,6 +95,7 @@ data class OpenChatUiState(
 sealed interface OpenChatEvent {
     data class ShowMessage(val text: String) : OpenChatEvent
     data object Close : OpenChatEvent
+    data class FollowLatest(val message: LatestMessage) : OpenChatEvent
 }
 
 /**
@@ -175,7 +177,10 @@ class OpenChatViewModel(
 
     private fun onChannelEvent(event: OpenChannelEvent) {
         when (event) {
-            is OpenChannelEvent.MessageReceived -> upsert(event.message)
+            is OpenChannelEvent.MessageReceived -> {
+                upsert(event.message)
+                followLatest(event.message, isMine = false)
+            }
             is OpenChannelEvent.MessageUpdated -> upsert(event.message)
             is OpenChannelEvent.MessageDeleted -> {
                 messages.values.removeAll { it.messageId == event.messageId }
@@ -205,6 +210,11 @@ class OpenChatViewModel(
     private fun upsert(message: BaseMessage) {
         put(message)
         requestRebuild()
+    }
+
+    /** Only for the messages that arrive or that the user sends, not for loaded pages or filled gaps. */
+    private fun followLatest(message: BaseMessage, isMine: Boolean) {
+        _events.trySend(OpenChatEvent.FollowLatest(LatestMessage(keyOf(message) ?: message.itemKey(myUserId), isMine)))
     }
 
     private fun put(message: BaseMessage) {
@@ -344,7 +354,10 @@ class OpenChatViewModel(
     private suspend fun <T : BaseMessage> Flow<MessageResult<T>>.collectResult() {
         catch { showError(it) }.collect { result ->
             when (result) {
-                is MessageResult.Pending -> upsert(result.message)
+                is MessageResult.Pending -> {
+                    upsert(result.message)
+                    followLatest(result.message, isMine = true)
+                }
                 is MessageResult.Success -> {
                     upsert(result.message)
                     reportSent(result.message)
@@ -382,6 +395,7 @@ class OpenChatViewModel(
                 is ProgressMessageResult.Pending -> {
                     requestId = result.message.requestId
                     upsert(result.message)
+                    followLatest(result.message, isMine = true)
                 }
                 is ProgressMessageResult.Progress -> requestId?.let { id ->
                     val percent = if (result.totalBytesToSend > 0) {

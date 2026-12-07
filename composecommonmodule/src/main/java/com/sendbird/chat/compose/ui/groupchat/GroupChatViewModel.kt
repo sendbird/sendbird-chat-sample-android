@@ -52,6 +52,7 @@ import com.sendbird.chat.compose.data.receivedMessages
 import com.sendbird.chat.compose.data.toFileMessageParams
 import com.sendbird.chat.compose.ui.chat.ChatItem
 import com.sendbird.chat.compose.ui.chat.DeliveryStatus
+import com.sendbird.chat.compose.ui.chat.LatestMessage
 import com.sendbird.chat.compose.ui.chat.MessageItem
 import com.sendbird.chat.compose.ui.chat.ViewModelChatHandle
 import com.sendbird.chat.compose.ui.chat.baseStatus
@@ -111,6 +112,7 @@ sealed interface GroupChatEvent {
     data class ShowMessage(val text: String) : GroupChatEvent
     data object MessageFailed : GroupChatEvent
     data object ScrollToLatest : GroupChatEvent
+    data class FollowLatest(val message: LatestMessage) : GroupChatEvent
     data object Close : GroupChatEvent
 }
 
@@ -286,6 +288,7 @@ class GroupChatViewModel(
                 if (event.change == MessageCollectionEvent.Change.Added && event.status == SendingStatus.SUCCEEDED) {
                     markAsReadIfVisible()
                 }
+                if (event.change == MessageCollectionEvent.Change.Added) followLatest(event)
                 // Failures the SDK resends by itself, such as while offline, stay pending instead.
                 if (event.source == CollectionEventSource.LOCAL_MESSAGE_FAILED) {
                     _events.trySend(GroupChatEvent.MessageFailed)
@@ -304,6 +307,17 @@ class GroupChatViewModel(
                 startCollection(groupChannel, startingPoint)
             }
         }
+    }
+
+    /** Only for the messages that arrive or that the user sends, not for loaded pages or filled gaps. */
+    private fun followLatest(event: MessageCollectionEvent.MessagesChanged) {
+        val isMine = when (event.source) {
+            CollectionEventSource.LOCAL_MESSAGE_PENDING_CREATED, CollectionEventSource.EVENT_MESSAGE_SENT -> true
+            CollectionEventSource.EVENT_MESSAGE_RECEIVED -> false
+            else -> return
+        }
+        val newest = event.messages.maxByOrNull { it.createdAt } ?: return
+        _events.trySend(GroupChatEvent.FollowLatest(LatestMessage(newest.itemKey(SendbirdChat.currentUser?.userId), isMine)))
     }
 
     private fun deleteUploadsOf(messages: List<BaseMessage>) {

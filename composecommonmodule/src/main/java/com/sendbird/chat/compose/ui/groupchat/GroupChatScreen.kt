@@ -56,6 +56,7 @@ import com.sendbird.chat.compose.ui.chat.PreviewChatItems
 import com.sendbird.chat.compose.ui.chat.PreviewUploadProgress
 import com.sendbird.chat.compose.ui.chat.rememberAttachmentPickers
 import com.sendbird.chat.compose.ui.chat.rememberChatSlots
+import com.sendbird.chat.compose.ui.chat.rememberLatestMessageFollower
 import com.sendbird.chat.compose.ui.chat.rememberFileOpener
 import com.sendbird.chat.compose.ui.components.BackTopAppBar
 import com.sendbird.chat.compose.ui.components.CollectEvents
@@ -77,6 +78,7 @@ fun GroupChatRoute(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
+    val follower = rememberLatestMessageFollower(listState, state.items)
     val messageFailed = stringResource(R.string.failed_message_title)
     CollectEvents(viewModel.events) { event ->
         when (event) {
@@ -84,6 +86,7 @@ fun GroupChatRoute(
             GroupChatEvent.MessageFailed -> launch { snackbarHostState.showSnackbar(messageFailed) }
             // Launched, so that the animation does not hold back the events after it.
             GroupChatEvent.ScrollToLatest -> launch { listState.animateScrollToItem(0) }
+            is GroupChatEvent.FollowLatest -> follower.follow(event.message)
             GroupChatEvent.Close -> onBack()
         }
     }
@@ -94,22 +97,15 @@ fun GroupChatRoute(
     }
 
     // The collection's starting point, such as the first unread message, once it is shown.
-    var pendingScroll by remember { mutableStateOf<ScrollRequest?>(null) }
+    // A new collection that drops the request before it was shown cancels the scroll.
     LaunchedEffect(state.scrollRequest) {
-        // Also cleared when a new collection drops the request before it was shown.
-        pendingScroll = state.scrollRequest
-        val request = pendingScroll ?: return@LaunchedEffect
+        val request = state.scrollRequest ?: return@LaunchedEffect
         val index = viewModel.state
             .map { current -> current.items.indexOfFirst { it.key == request.key } }
             .first { it >= 0 }
         listState.scrollToItem(index)
-        pendingScroll = null
         // Also when the index did not change, which the snapshotFlow below would not report.
         viewModel.onScrolledToStartingPoint(request, listState.firstVisibleItemIndex)
-    }
-    // Keep the newest message in view when it arrives while the list is at the bottom.
-    LaunchedEffect(state.items.firstOrNull()?.key) {
-        if (pendingScroll == null && listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
     }
     listState.OnNearEnd(onLoadMore = viewModel::loadPrevious)
     LaunchedEffect(listState) {

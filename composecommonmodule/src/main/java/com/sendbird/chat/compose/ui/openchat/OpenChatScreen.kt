@@ -21,7 +21,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +43,7 @@ import com.sendbird.chat.compose.ui.chat.PreviewChatItems
 import com.sendbird.chat.compose.ui.chat.PreviewUploadProgress
 import com.sendbird.chat.compose.ui.chat.rememberAttachmentPickers
 import com.sendbird.chat.compose.ui.chat.rememberChatSlots
+import com.sendbird.chat.compose.ui.chat.rememberLatestMessageFollower
 import com.sendbird.chat.compose.ui.chat.rememberFileOpener
 import com.sendbird.chat.compose.ui.components.BackTopAppBar
 import com.sendbird.chat.compose.ui.components.CollectEvents
@@ -62,15 +62,13 @@ fun OpenChatRoute(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
+    val follower = rememberLatestMessageFollower(listState, state.items)
     CollectEvents(viewModel.events) { event ->
         when (event) {
             is OpenChatEvent.ShowMessage -> launch { snackbarHostState.showSnackbar(event.text) }
             OpenChatEvent.Close -> onBack()
+            is OpenChatEvent.FollowLatest -> follower.follow(event.message)
         }
-    }
-    // Keep the newest message in view when it arrives while the list is at the bottom.
-    LaunchedEffect(state.items.firstOrNull()?.key) {
-        if (listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
     }
     listState.OnNearEnd(onLoadMore = viewModel::loadPrevious)
 
