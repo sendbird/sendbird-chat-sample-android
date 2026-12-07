@@ -69,6 +69,7 @@ class SplashViewModel(application: Application) : AndroidViewModel(application) 
                 // Logging in again with this user cannot succeed, so another user must sign in.
                 ChatSession.isRejected(e) -> {
                     SharedPreferenceUtils.clear()
+                    ChatSession.deleteUserFiles(getApplication())
                     SplashResult(SplashResult.Next.SIGN_UP, e?.message)
                 }
                 else -> SplashResult(SplashResult.Next.CLOSE, e?.message)

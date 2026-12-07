@@ -64,6 +64,7 @@ open class BaseApplication : Application() {
         sendbirdChatInit()
         MainScope().launch {
             ChatSession.rejections.collect { e ->
+                ChatSession.deleteUserFiles(this@BaseApplication)
                 showToast("${e.message}")
                 // Closes every screen of the rejected user.
                 val intent = Intent(this@BaseApplication, BaseSignUpActivity::class.java)

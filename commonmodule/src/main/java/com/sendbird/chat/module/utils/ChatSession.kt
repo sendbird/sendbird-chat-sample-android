@@ -2,13 +2,17 @@ package com.sendbird.chat.module.utils
 
 import android.content.Context
 import androidx.annotation.MainThread
+import coil.annotation.ExperimentalCoilApi
+import coil.imageLoader
 import com.sendbird.android.SendbirdChat
 import com.sendbird.android.exception.SendbirdError
 import com.sendbird.android.exception.SendbirdException
 import com.sendbird.android.handler.ConnectionHandler
 import com.sendbird.chat.module.ui.base.BaseApplication
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -63,6 +67,7 @@ object ChatSession {
     private val actionsWaitingForLogin = mutableListOf<(loggedIn: Boolean) -> Unit>()
 
     private val mainScope = MainScope()
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val initState = MutableStateFlow<InitState>(InitState.Running)
     private var restartInit: () -> Unit = {}
 
@@ -177,6 +182,20 @@ object ChatSession {
     }
 
     /**
+     * Deletes what the app keeps on the device for a user who logged out or was rejected. The SDK
+     * cleared its cache, so no pending or failed message needs a copy of a picked file any more.
+     * The image cache holds the files and profile images of the user's channels.
+     */
+    @OptIn(ExperimentalCoilApi::class)
+    fun deleteUserFiles(context: Context) {
+        val appContext = context.applicationContext
+        UploadCopies.deleteAll(appContext)
+        val imageLoader = appContext.imageLoader
+        imageLoader.memoryCache?.clear()
+        ioScope.launch { imageLoader.diskCache?.clear() }
+    }
+
+    /**
      * Keeps the connection open while another app's activity is in front, such as a picker.
      * Otherwise the SDK disconnects as if this app went to the background.
      */
@@ -194,8 +213,7 @@ object ChatSession {
         val disconnect = {
             SendbirdChat.disconnect {
                 SharedPreferenceUtils.clear()
-                // The local cache is gone, so no pending or failed message needs a copy any more.
-                UploadCopies.deleteAll(appContext)
+                deleteUserFiles(appContext)
                 onLoggedOut()
             }
         }

@@ -2,6 +2,7 @@ package com.sendbird.chat.compose.data
 
 import android.content.Context
 import android.util.Log
+import coil3.SingletonImageLoader
 import com.sendbird.android.SendbirdChat
 import com.sendbird.android.exception.SendbirdError
 import com.sendbird.android.exception.SendbirdException
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface SessionState {
     /** The saved user is being connected. */
@@ -236,6 +238,10 @@ class ChatSession(
         preferences.clearUser()
         // Logout cleared the SDK cache, so no pending or failed message needs a copy any more.
         context.clearUploads()
+        // The image cache holds the files and profile images of the user's channels.
+        val imageLoader = SingletonImageLoader.get(context)
+        imageLoader.memoryCache?.clear()
+        withContext(Dispatchers.IO) { imageLoader.diskCache?.clear() }
         push.onSignedOut(context)
         onSignedOut()
         _pendingChannelUrl.value = null
