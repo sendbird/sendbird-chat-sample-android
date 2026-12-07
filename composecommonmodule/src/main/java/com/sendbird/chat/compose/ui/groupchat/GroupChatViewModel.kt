@@ -499,6 +499,7 @@ class GroupChatViewModel(
         val text = input.text.toString().trim()
         if (text.isEmpty()) return
         val editingMessageId = _state.value.editingMessageId
+        if (editingMessageId == null && isSendBlocked(groupChannel)) return
         setEditing(null)
         input.clearText()
         groupChannel.endTyping()
@@ -524,6 +525,7 @@ class GroupChatViewModel(
 
     fun onFilePicked(uri: Uri) {
         val groupChannel = channel ?: return
+        if (isSendBlocked(groupChannel)) return
         viewModelScope.launch {
             val picked = runCatchingCancellable { appContext.copyToUploads(uri) }
                 .onFailure(::showError)
@@ -656,6 +658,13 @@ class GroupChatViewModel(
                 else -> Unit
             }
         }
+    }
+
+    /** Keeps the text in the input when the sample blocks sending. */
+    private fun isSendBlocked(groupChannel: GroupChannel): Boolean {
+        val reason = customization.groupChatSendBlockedReason(groupChannel) ?: return false
+        showMessage(reason)
+        return true
     }
 
     private fun showError(throwable: Throwable) {

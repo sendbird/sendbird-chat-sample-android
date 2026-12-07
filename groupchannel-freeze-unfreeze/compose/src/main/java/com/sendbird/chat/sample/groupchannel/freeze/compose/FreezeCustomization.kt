@@ -1,5 +1,6 @@
 package com.sendbird.chat.sample.groupchannel.freeze.compose
 
+import android.content.Context
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -14,6 +15,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sendbird.android.SendbirdChat
+import com.sendbird.android.channel.GroupChannel
+import com.sendbird.android.channel.Role
 import com.sendbird.android.params.GroupChannelCreateParams
 import com.sendbird.chat.compose.ChatHandle
 import com.sendbird.chat.compose.SampleCustomization
@@ -22,7 +25,7 @@ import com.sendbird.chat.compose.SampleCustomization
  * Lets operators freeze and unfreeze a chat, and shows when a chat is frozen. The user is an operator
  * of the channels they create.
  */
-class FreezeCustomization : SampleCustomization() {
+class FreezeCustomization(private val context: Context) : SampleCustomization() {
 
     override fun groupChannelCreateParams(params: GroupChannelCreateParams) {
         params.operatorUserIds = listOfNotNull(SendbirdChat.currentUser?.userId)
@@ -30,11 +33,21 @@ class FreezeCustomization : SampleCustomization() {
         params.isDistinct = false
     }
 
+    /**
+     * The server refuses messages from other members while the channel is frozen
+     * (SendbirdError.ERR_CHANNEL_IS_FROZEN), so they are stopped here instead of being shown as failed.
+     */
+    override fun groupChatSendBlockedReason(channel: GroupChannel): String? {
+        if (!channel.isFrozen || channel.myRole == Role.OPERATOR) return null
+        return context.getString(R.string.channel_frozen_send_msg)
+    }
+
+    /** Only operators can freeze and unfreeze a channel. */
     @Composable
     override fun ChatTopBarActions(chat: ChatHandle) {
         val viewModel = freezeViewModel(chat)
         val state by viewModel.state.collectAsStateWithLifecycle()
-        if (!state.isLoaded) return
+        if (!state.isLoaded || !state.isOperator) return
         TextButton(onClick = { viewModel.toggle(onError = chat::showMessage) }, enabled = !state.isUpdating) {
             Text(stringResource(if (state.isFrozen) R.string.unfreeze else R.string.freeze))
         }

@@ -4,4 +4,5 @@
     <string name="freeze">Freeze</string>
     <string name="unfreeze">Unfreeze</string>
     <string name="channel_frozen">This channel is frozen. Only operators can send messages.</string>
+    <string name="channel_frozen_send_msg">Only operators can send messages while the channel is frozen.</string>
 </resources>

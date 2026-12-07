@@ -83,6 +83,12 @@ open class SampleCustomization {
     /** For every text message the user edits in a chat. [UserMessageUpdateParams.message] has the new text. */
     open fun userMessageUpdateParams(params: UserMessageUpdateParams, channel: BaseChannel) = Unit
 
+    /**
+     * Called before the user sends a text or file message in a group chat. Return a text to show
+     * instead of sending, or null to send.
+     */
+    open fun groupChatSendBlockedReason(channel: GroupChannel): String? = null
+
     /** Called on the main thread for every message each time a chat rebuilds its list. */
     open fun decorateMessage(message: BaseMessage, item: MessageItem): MessageItem = item
 
