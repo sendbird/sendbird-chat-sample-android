@@ -16,10 +16,12 @@ import com.sendbird.android.params.UserUpdateParams
 import com.sendbird.chat.compose.push.PushSupport
 import com.sendbird.chat.compose.ui.runCatchingCancellable
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,7 +61,8 @@ class ChatSession(
     private val appScope: CoroutineScope,
     private val onSignedOut: () -> Unit,
 ) {
-    private val initialized = CompletableDeferred<Unit>()
+    /** Completes with the error when the SDK could not start. Touched only on the main thread. */
+    private lateinit var init: Deferred<SendbirdException?>
     private var restoreStarted = false
     private var logoutJob: Job? = null
     private var nicknameJob: Job? = null
@@ -88,33 +91,49 @@ class ChatSession(
     val isMigrating: StateFlow<Boolean> = _isMigrating.asStateFlow()
 
     fun initialize() {
-        // Main.immediate: SendbirdChat.init() runs synchronously inside onCreate, before any
-        // Activity, Service or push callback can touch the SDK.
-        appScope.launch(Dispatchers.Main.immediate) {
-            val params = InitParams(appId = APP_ID, context = context, useCaching = true)
-            SendbirdChat.initFlow(params)
-                .catch { e ->
-                    // The SDK asks to call init() again when it canceled a running init.
-                    if (e is SendbirdException && e.code == SendbirdError.ERR_INITIALIZATION_CANCELED) {
-                        initialize()
-                        return@catch
-                    }
-                    // When the local database cannot be opened, the SDK deletes it and keeps working
-                    // without local caching. Other failures make connect() report an error.
-                    Log.e(TAG, "SendbirdChat.init() failed", e)
-                    _isMigrating.value = false
-                    initialized.complete(Unit)
-                }
-                .collect { result ->
-                    when (result) {
-                        InitResult.Migrating -> _isMigrating.value = true
-                        InitResult.Success -> {
-                            _isMigrating.value = false
-                            initialized.complete(Unit)
-                        }
-                    }
-                }
+        init = startInit()
+    }
+
+    // Main.immediate: SendbirdChat.init() runs synchronously inside onCreate, before any
+    // Activity, Service or push callback can touch the SDK.
+    private fun startInit(): Deferred<SendbirdException?> = appScope.async(Dispatchers.Main.immediate) {
+        var retryDelayMillis = INIT_RETRY_DELAY_MILLIS
+        repeat(MAX_INIT_ATTEMPTS - 1) {
+            val error = initOnce() ?: return@async null
+            Log.w(TAG, "SendbirdChat.init() could not start the SDK. Retrying", error)
+            delay(retryDelayMillis)
+            retryDelayMillis *= 2
         }
+        initOnce()
+    }
+
+    /**
+     * Returns the error when the SDK could not start. It then asks to call init() again, and until
+     * then connect() throws. Other failures don't stop the app: when the local database cannot be
+     * opened, the SDK deletes it and keeps working without local caching.
+     */
+    private suspend fun initOnce(): SendbirdException? {
+        val params = InitParams(appId = APP_ID, context = context, useCaching = true)
+        var notStarted: SendbirdException? = null
+        SendbirdChat.initFlow(params)
+            .catch { e ->
+                if (e is SendbirdException && e.code == SendbirdError.ERR_INITIALIZATION_CANCELED) {
+                    notStarted = e
+                } else {
+                    Log.e(TAG, "SendbirdChat.init() failed", e)
+                }
+            }
+            .collect { result -> if (result == InitResult.Migrating) _isMigrating.value = true }
+        _isMigrating.value = false
+        return notStarted
+    }
+
+    /** When the SDK could not start, init runs again for the next connect, such as a retry. */
+    private suspend fun awaitInitialized() {
+        val current = init
+        val error = current.await() ?: return
+        if (current === init) init = startInit()
+        throw error
     }
 
     /**
@@ -162,7 +181,7 @@ class ChatSession(
      * itself. The nickname update needs the server, so it waits for that connection.
      */
     suspend fun connect(userId: String, nickname: String? = null) {
-        initialized.await()
+        awaitInitialized()
         val authUser = SendbirdChat.awaitConnect(userId)
         var savedNickname = authUser.user.nickname
         if (!nickname.isNullOrBlank() && nickname != savedNickname) {
@@ -230,6 +249,8 @@ class ChatSession(
         /** The application of these samples. Replace it with the app ID of your own application. */
         const val APP_ID = "9636C4B7-4F4E-4024-A076-B531C21EF4AF"
         private const val TAG = "ChatSession"
+        private const val MAX_INIT_ATTEMPTS = 3
+        private const val INIT_RETRY_DELAY_MILLIS = 1000L
 
         /**
          * The connect errors for which the SDK also refuses to start offline from its cached user
