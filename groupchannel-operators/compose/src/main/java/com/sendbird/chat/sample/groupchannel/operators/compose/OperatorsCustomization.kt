@@ -21,6 +21,8 @@ class OperatorsCustomization : SampleCustomization() {
     override fun groupChannelCreateParams(params: GroupChannelCreateParams) {
         // A new channel has no operators otherwise, so the creator becomes the first one.
         SendbirdChat.currentUser?.let { params.operatorUserIds = listOf(it.userId) }
+        // A distinct channel could be an existing one with these members, without these operators.
+        params.isDistinct = false
     }
 
     @Composable

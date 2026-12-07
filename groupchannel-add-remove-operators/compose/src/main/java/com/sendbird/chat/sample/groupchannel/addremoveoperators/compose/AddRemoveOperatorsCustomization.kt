@@ -22,6 +22,8 @@ class AddRemoveOperatorsCustomization : SampleCustomization() {
     override fun groupChannelCreateParams(params: GroupChannelCreateParams) {
         // Only operators can change roles, so the creator becomes the first operator of the channel.
         SendbirdChat.currentUser?.let { params.operatorUserIds = listOf(it.userId) }
+        // A distinct channel could be an existing one with these members, without these operators.
+        params.isDistinct = false
     }
 
     @Composable

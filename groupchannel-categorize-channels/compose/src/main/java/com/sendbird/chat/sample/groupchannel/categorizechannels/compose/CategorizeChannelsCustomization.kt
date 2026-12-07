@@ -31,6 +31,8 @@ class CategorizeChannelsCustomization : SampleCustomization() {
 
     override fun groupChannelCreateParams(params: GroupChannelCreateParams) {
         params.customType = CATEGORY
+        // A distinct channel could be an existing one with these members, without this custom type.
+        params.isDistinct = false
     }
 
     override fun decorateGroupChannel(channel: GroupChannel, item: GroupChannelItem): GroupChannelItem {

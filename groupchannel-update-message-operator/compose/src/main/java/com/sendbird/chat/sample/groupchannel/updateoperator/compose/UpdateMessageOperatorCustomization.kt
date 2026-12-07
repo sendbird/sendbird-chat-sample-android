@@ -70,6 +70,8 @@ class UpdateMessageOperatorCustomization(private val context: Context) : SampleC
     override fun groupChannelCreateParams(params: GroupChannelCreateParams) {
         // The creator becomes the first operator, so that someone in the new channel can edit any message.
         SendbirdChat.currentUser?.let { params.operatorUserIds = listOf(it.userId) }
+        // A distinct channel could be an existing one with these members, without these operators.
+        params.isDistinct = false
     }
 
     override fun decorateMessage(message: BaseMessage, item: MessageItem): MessageItem =

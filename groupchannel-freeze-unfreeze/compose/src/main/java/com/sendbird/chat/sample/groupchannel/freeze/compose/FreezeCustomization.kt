@@ -26,6 +26,8 @@ class FreezeCustomization : SampleCustomization() {
 
     override fun groupChannelCreateParams(params: GroupChannelCreateParams) {
         params.operatorUserIds = listOfNotNull(SendbirdChat.currentUser?.userId)
+        // A distinct channel could be an existing one with these members, without these operators.
+        params.isDistinct = false
     }
 
     @Composable
