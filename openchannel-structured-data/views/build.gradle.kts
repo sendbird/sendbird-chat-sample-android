@@ -11,7 +11,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.sendbird.chat.sample.openchannel"
+        applicationId = "com.sendbird.chat.sample.openchannel.structureddata"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 1

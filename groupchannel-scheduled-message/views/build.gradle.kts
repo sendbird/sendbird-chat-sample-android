@@ -11,7 +11,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.sendbird.chat.sample.groupchannel"
+        applicationId = "com.sendbird.chat.sample.groupchannel.scheduledmessage"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 1
