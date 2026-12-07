@@ -35,6 +35,7 @@ internal class ViewModelChatHandle(
     private val show: (String) -> Unit,
     private val rebuild: () -> Unit,
     private val replace: (BaseMessage) -> Unit = {},
+    private val remove: (Long) -> Unit = {},
 ) : ChatHandle {
     // Weak, because the navigator holds the NavController of an activity that a rotation replaces.
     private var navigatorRef = WeakReference<SampleNavigator>(null)
@@ -51,6 +52,7 @@ internal class ViewModelChatHandle(
     override fun showMessage(text: String) = show(text)
     override fun refresh() = rebuild()
     override fun replaceMessage(message: BaseMessage) = replace(message)
+    override fun removeMessage(messageId: Long) = remove(messageId)
 }
 
 /** The slots of a chat screen, filled from the sample's SampleCustomization. */

@@ -150,6 +150,7 @@ class OpenChatViewModel(
         show = ::showMessage,
         rebuild = ::refresh,
         replace = ::replaceMessage,
+        remove = ::removeMessage,
     )
 
     init {
@@ -182,10 +183,7 @@ class OpenChatViewModel(
                 followLatest(event.message, isMine = false)
             }
             is OpenChannelEvent.MessageUpdated -> upsert(event.message)
-            is OpenChannelEvent.MessageDeleted -> {
-                messages.values.removeAll { it.messageId == event.messageId }
-                requestRebuild()
-            }
+            is OpenChannelEvent.MessageDeleted -> removeMessage(event.messageId)
             is OpenChannelEvent.ChannelChanged -> updateChannelInfo(event.channel)
             is OpenChannelEvent.ChannelDeleted -> onChannelDeleted()
         }
@@ -525,6 +523,10 @@ class OpenChatViewModel(
         if (messages.getValue(key).updatedAt > message.updatedAt) return
         messages[key] = message
         requestRebuild()
+    }
+
+    fun removeMessage(messageId: Long) {
+        if (messages.values.removeAll { it.messageId == messageId }) requestRebuild()
     }
 
     override fun onCleared() {

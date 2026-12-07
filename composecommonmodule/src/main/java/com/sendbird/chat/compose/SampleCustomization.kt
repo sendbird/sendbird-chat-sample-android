@@ -208,6 +208,15 @@ interface ChatHandle : ScreenHandle {
      */
     @MainThread
     fun replaceMessage(message: BaseMessage)
+
+    /**
+     * Removes the message with this ID, which the user deleted, from the chat.
+     *
+     * An open chat needs it: the deletion event may not come to the user who deleted the message.
+     * A group chat ignores it, because its message collection removes the user's own deletions by itself.
+     */
+    @MainThread
+    fun removeMessage(messageId: Long)
 }
 
 val LocalSampleCustomization = staticCompositionLocalOf { SampleCustomization() }
