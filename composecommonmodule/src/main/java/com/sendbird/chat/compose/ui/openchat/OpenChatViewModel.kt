@@ -124,6 +124,9 @@ class OpenChatViewModel(
     val input: TextFieldState = savedStateHandle.saveable(INPUT_KEY, saver = TextFieldState.Saver) { TextFieldState() }
 
     private var channel: OpenChannel? = null
+
+    /** The channel being entered, so that it is exited also when the screen closes before enter() returns. */
+    private var enteringChannel: OpenChannel? = null
     private var previousQuery: PreviousMessageListQuery? = null
 
     /** Messages by [itemKey]. Only touched on the main thread. */
@@ -159,7 +162,10 @@ class OpenChatViewModel(
         }
         viewModelScope.launch {
             runCatchingCancellable {
-                OpenChannel.awaitGetChannel(channelUrl).also { it.awaitEnter() }
+                OpenChannel.awaitGetChannel(channelUrl).also { openChannel ->
+                    enteringChannel = openChannel
+                    openChannel.awaitEnter()
+                }
             }.onSuccess { openChannel ->
                 channel = openChannel
                 viewModelScope.launch { customization.onChatOpened(handle) }
@@ -537,7 +543,9 @@ class OpenChatViewModel(
             .filter { it.sendingStatus == SendingStatus.FAILED || it.sendingStatus == SendingStatus.CANCELED }
             .mapNotNull { (it as? FileMessage)?.messageCreateParams?.file }
         appScope.launch { failedUploads.forEach { appContext.deleteUpload(it) } }
-        val openChannel = channel?.takeUnless { isChannelDeleted } ?: return
+        // The SDK sends enter and exit in order over its connection, so an exit right after an enter
+        // that has not returned yet still leaves the channel.
+        val openChannel = (channel ?: enteringChannel)?.takeUnless { isChannelDeleted } ?: return
         appScope.launch { runCatchingCancellable { openChannel.awaitExit() } }
     }
 
