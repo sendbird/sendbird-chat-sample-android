@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.SavedStateHandleSaveableApi
 import androidx.lifecycle.viewmodel.compose.saveable
 import androidx.navigation.toRoute
+import com.sendbird.android.ConnectionState
 import com.sendbird.android.SendbirdChat
 import com.sendbird.android.channel.OpenChannel
 import com.sendbird.android.ktx.channel.MessageResult
@@ -45,6 +46,7 @@ import com.sendbird.chat.compose.data.OpenChannelEvent
 import com.sendbird.chat.compose.data.awaitDeleteMessage
 import com.sendbird.chat.compose.data.copyToUploads
 import com.sendbird.chat.compose.data.deleteUpload
+import com.sendbird.chat.compose.data.isTemporarySendbirdError
 import com.sendbird.chat.compose.data.openChannelEvents
 import com.sendbird.chat.compose.data.reconnections
 import com.sendbird.chat.compose.data.toFileMessageParams
@@ -65,6 +67,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -173,7 +176,7 @@ class OpenChatViewModel(
                 updateChannelInfo(openChannel)
                 previousQuery = openChannel.createPreviousMessageListQuery(previousMessageListQueryParams())
                 launch { openChannelEvents(channelUrl).collect(::onChannelEvent) }
-                launch { reconnections().collectLatest { catchUpAfterReconnect(openChannel) } }
+                launch { reconnections().collectLatest { reenterAfterReconnect(openChannel) } }
                 loadPrevious()
             }.onFailure { e ->
                 _state.update { it.copy(isLoading = false) }
@@ -235,7 +238,29 @@ class OpenChatViewModel(
         messages.entries.firstOrNull { (_, m) -> m.messageId != 0L && m.messageId == message.messageId }?.key
 
     /**
-     * After a reconnect the SDK only enters the channel again. This fetches the messages sent while
+     * The SDK enters the entered channels again while it reconnects, but when that fails, it drops the
+     * channel without an event and no longer delivers its messages. So the channel is entered again
+     * here: a temporary error is retried, and other errors, such as a deleted channel or a ban, close
+     * the chat. Then the chat catches up on what it missed.
+     */
+    private suspend fun reenterAfterReconnect(openChannel: OpenChannel) {
+        var attempt = 1
+        while (true) {
+            val error = runCatchingCancellable { openChannel.awaitEnter() }.exceptionOrNull() ?: break
+            if (!error.isTemporarySendbirdError) {
+                showError(error)
+                _events.trySend(OpenChatEvent.Close)
+                return
+            }
+            // While disconnected, the next reconnection enters instead.
+            if (SendbirdChat.connectionState != ConnectionState.OPEN) return
+            delay((ENTER_RETRY_DELAY_MILLIS * attempt++).coerceAtMost(ENTER_RETRY_MAX_DELAY_MILLIS))
+        }
+        catchUpAfterReconnect(openChannel)
+    }
+
+    /**
+     * After a reconnect the channel is entered again. This fetches the messages sent while
      * disconnected, then the changelogs for edits and deletions since the newest loaded message.
      * When too many messages were missed, or there is no starting point, it loads the latest page instead.
      */
@@ -554,5 +579,7 @@ class OpenChatViewModel(
         const val EDITING_KEY = "editingMessageId"
         const val PAGE_SIZE = 30
         const val GAP_LIMIT = 100
+        const val ENTER_RETRY_DELAY_MILLIS = 3_000L
+        const val ENTER_RETRY_MAX_DELAY_MILLIS = 30_000L
     }
 }

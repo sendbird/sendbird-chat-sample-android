@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.sendbird.android.ConnectionState
 import com.sendbird.android.SendbirdChat
 import com.sendbird.android.channel.BaseChannel
 import com.sendbird.android.channel.ChannelType
@@ -28,6 +29,7 @@ import com.sendbird.chat.sample.openchannel.ui.openchannel.MyMessageChanges
 import com.sendbird.chat.sample.openchannel.ui.openchannel.OpenChatItem
 import com.sendbird.chat.sample.openchannel.ui.openchannel.previewText
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,8 +55,8 @@ data class ThreadUiState(
  *
  * The replies are loaded page by page with the thread query of the parent message. Open channels
  * have no message collection, so new, edited and deleted replies come from the channel events,
- * which arrive only while the channel is entered, and the newest replies are loaded again after a
- * reconnection. This screen enters the channel itself, because it is restored on its own after
+ * which arrive only while the channel is entered, so after a reconnection the channel is entered
+ * again and the newest replies are loaded again. This screen enters the channel itself, because it is restored on its own after
  * process death. Unsent replies live only in this ViewModel.
  */
 class ThreadViewModel(
@@ -88,6 +90,9 @@ class ThreadViewModel(
     // disconnection.
     private var isEnterPending = false
 
+    /** Increased by every reconnection, which makes the attempts to enter again before it out of date. */
+    private var reenterGeneration = 0
+
     private var parent: BaseMessage? = null
     private var isLoadingParent = false
 
@@ -120,15 +125,35 @@ class ThreadViewModel(
         }
     }
 
-    /**
-     * The SDK enters the channel again by itself after a reconnection, but the replies sent, edited
-     * or deleted while disconnected are not delivered as events, so the thread is loaded again.
-     */
+    /** Enters the channel once connected, and again after a reconnection (see [reenterChannel]). */
     private fun onConnected(isReconnection: Boolean) {
         when {
             channel == null && isEntering -> isEnterPending = true
             channel == null -> enterChannel()
-            isReconnection -> loadParent()
+            isReconnection -> reenterChannel()
+        }
+    }
+
+    /**
+     * The SDK enters the entered channels again while it reconnects, but when that fails, it drops the
+     * channel without an event and no longer delivers its messages. So the channel is entered again
+     * here: a temporary error is retried, and other errors, such as a deleted channel or a ban, close
+     * the screen. The replies sent, edited or deleted while disconnected are not delivered as events,
+     * so the thread is loaded again.
+     */
+    private fun reenterChannel(generation: Int = ++reenterGeneration, attempt: Int = 1) {
+        val channel = channel ?: return
+        channel.enter { e ->
+            if (!viewModelScope.isActive || generation != reenterGeneration) return@enter
+            when {
+                e == null -> loadParent()
+                !ChatSession.isTemporary(e) -> close("${e.message}")
+                // While disconnected, the next reconnection enters instead.
+                SendbirdChat.connectionState == ConnectionState.OPEN -> viewModelScope.launch {
+                    delay((ENTER_RETRY_DELAY_MS * attempt).coerceAtMost(ENTER_RETRY_MAX_DELAY_MS))
+                    if (generation == reenterGeneration) reenterChannel(generation, attempt + 1)
+                }
+            }
         }
     }
 
@@ -427,6 +452,8 @@ class ThreadViewModel(
         const val KEY_PARENT_MESSAGE_ID = "parent_message_id"
 
         private const val PAGE_SIZE = 20
+        private const val ENTER_RETRY_DELAY_MS = 3_000L
+        private const val ENTER_RETRY_MAX_DELAY_MS = 30_000L
 
         private val NEWEST_FIRST: Comparator<BaseMessage> =
             compareByDescending<BaseMessage> { it.createdAt }.thenByDescending { it.messageId }

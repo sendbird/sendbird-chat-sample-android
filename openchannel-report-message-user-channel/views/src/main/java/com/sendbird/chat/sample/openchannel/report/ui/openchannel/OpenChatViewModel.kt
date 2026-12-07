@@ -95,8 +95,8 @@ data class OpenChatClose(val reason: String?)
  * Shows the messages of an open channel, which a user must enter to send and receive its messages.
  *
  * Open channels are not cached, and their messages missed while disconnected are not delivered as
- * events. So this screen enters the channel once connected and loads the latest messages again
- * after every reconnection. Unsent messages live only in this ViewModel.
+ * events. So this screen enters the channel once connected, and enters it again and loads what it
+ * missed after every reconnection. Unsent messages live only in this ViewModel.
  */
 class OpenChatViewModel(
     application: Application,
@@ -131,6 +131,9 @@ class OpenChatViewModel(
     // disconnection.
     private var isEnterPending = false
     private var enterRetries = 0
+
+    /** Increased by every reconnection, which makes the attempts to enter again before it out of date. */
+    private var reenterGeneration = 0
 
     private var query: PreviousMessageListQuery? = null
 
@@ -176,15 +179,14 @@ class OpenChatViewModel(
     }
 
     /**
-     * The SDK enters the channel again by itself after a reconnection, but the messages sent while
-     * disconnected are not delivered as events, so they are loaded. When entering failed, for
-     * example after starting offline, this enters once connected.
+     * Enters the channel once connected, also when entering failed before, for example after
+     * starting offline. After a reconnection it enters the channel again (see [reenterChannel]).
      */
     private fun onConnected(isReconnection: Boolean) {
         when {
             channel == null && isEntering -> isEnterPending = true
             channel == null -> enterChannel()
-            isReconnection -> loadLatestMessages()
+            isReconnection -> reenterChannel()
         }
     }
 
@@ -239,6 +241,28 @@ class OpenChatViewModel(
         viewModelScope.launch {
             delay(delayMs)
             if (channel == null && !isEntering) enterChannel()
+        }
+    }
+
+    /**
+     * The SDK enters the entered channels again while it reconnects, but when that fails, it drops the
+     * channel without an event and no longer delivers its messages. So the channel is entered again
+     * here: a temporary error is retried, and other errors, such as a deleted channel or a ban, close
+     * the screen. The messages sent while disconnected are not delivered as events, so they are loaded.
+     */
+    private fun reenterChannel(generation: Int = ++reenterGeneration, attempt: Int = 1) {
+        val channel = channel ?: return
+        channel.enter { e ->
+            if (!viewModelScope.isActive || generation != reenterGeneration) return@enter
+            when {
+                e == null -> loadLatestMessages()
+                !ChatSession.isTemporary(e) -> close(e.message)
+                // While disconnected, the next reconnection enters instead.
+                SendbirdChat.connectionState == ConnectionState.OPEN -> viewModelScope.launch {
+                    delay((ENTER_RETRY_DELAY_MS * attempt).coerceAtMost(ENTER_RETRY_MAX_DELAY_MS))
+                    if (generation == reenterGeneration) reenterChannel(generation, attempt + 1)
+                }
+            }
         }
     }
 
