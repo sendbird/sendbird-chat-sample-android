@@ -9,6 +9,7 @@
     <string name="user_id_empty_msg">Please enter your ID</string>
     <string name="enter_nickname_msg">Please enter your nickname</string>
     <string name="user_id_info_error">error: User info</string>
+    <string name="banned_from_channel_msg">You were banned from this channel.</string>
     <string name="file_transfer_error">error: File transfer failure</string>
     <string name="message_edited">(edited)</string>
 

@@ -139,6 +139,7 @@ class OpenChatViewModel(
 
     /** A deleted channel can't be exited. */
     private var isChannelDeleted = false
+    private var isBanned = false
 
     /** The rename or deletion of the channel in progress. Only one runs at a time. */
     private var channelChange: Job? = null
@@ -195,11 +196,18 @@ class OpenChatViewModel(
             is OpenChannelEvent.MessageDeleted -> removeMessage(event.messageId)
             is OpenChannelEvent.ChannelChanged -> updateChannelInfo(event.channel)
             is OpenChannelEvent.ChannelDeleted -> onChannelDeleted()
+            is OpenChannelEvent.CurrentUserBanned -> onBanned()
         }
     }
 
     private fun onChannelDeleted() {
         isChannelDeleted = true
+        _events.trySend(OpenChatEvent.Close)
+    }
+
+    /** The SDK has removed the channel from the entered ones, so it is not exited. */
+    private fun onBanned() {
+        isBanned = true
         _events.trySend(OpenChatEvent.Close)
     }
 
@@ -570,7 +578,7 @@ class OpenChatViewModel(
         appScope.launch { failedUploads.forEach { appContext.deleteUpload(it) } }
         // The SDK sends enter and exit in order over its connection, so an exit right after an enter
         // that has not returned yet still leaves the channel.
-        val openChannel = (channel ?: enteringChannel)?.takeUnless { isChannelDeleted } ?: return
+        val openChannel = (channel ?: enteringChannel)?.takeUnless { isChannelDeleted || isBanned } ?: return
         appScope.launch { runCatchingCancellable { openChannel.awaitExit() } }
     }
 

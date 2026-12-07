@@ -19,6 +19,7 @@ import com.sendbird.android.params.MessageRetrievalParams
 import com.sendbird.android.params.ThreadMessageListParams
 import com.sendbird.android.params.UserMessageCreateParams
 import com.sendbird.android.params.UserMessageUpdateParams
+import com.sendbird.android.user.RestrictedUser
 import com.sendbird.chat.module.R as CommonR
 import com.sendbird.chat.module.utils.ChatSession
 import com.sendbird.chat.module.utils.Constants
@@ -77,6 +78,9 @@ class ThreadViewModel(
     private val _closed = Channel<String>(Channel.CONFLATED)
     val closed: Flow<String> = _closed.receiveAsFlow()
     private var isClosed = false
+
+    /** The SDK has removed the channel from the entered ones, so it is not exited. */
+    private var isBanned = false
 
     private val handlerId = "OPEN_CHANNEL_THREAD_${UUID.randomUUID()}"
 
@@ -422,7 +426,7 @@ class ThreadViewModel(
     override fun onCleared() {
         if (channelUrl.isBlank() || parentMessageId <= 0) return
         SendbirdChat.removeChannelHandler(handlerId)
-        if (ChannelHolds.release(channelUrl)) channel?.exit(null)
+        if (ChannelHolds.release(channelUrl) && !isBanned) channel?.exit(null)
     }
 
     private inner class ChannelHandler : OpenChannelHandler() {
@@ -445,6 +449,13 @@ class ThreadViewModel(
         // The SDK sends these events of every channel, group channels included, to every channel handler.
         override fun onChannelDeleted(channelUrl: String, channelType: ChannelType) {
             if (channelUrl == this@ThreadViewModel.channelUrl) close(getString(R.string.channel_deleted_event_msg))
+        }
+
+        /** Also for the current user, who then no longer receives the messages of the channel. */
+        override fun onUserBanned(channel: BaseChannel, restrictedUser: RestrictedUser) {
+            if (channel.url != channelUrl || restrictedUser.userId != SendbirdChat.currentUser?.userId) return
+            isBanned = true
+            close(getString(CommonR.string.banned_from_channel_msg))
         }
     }
 

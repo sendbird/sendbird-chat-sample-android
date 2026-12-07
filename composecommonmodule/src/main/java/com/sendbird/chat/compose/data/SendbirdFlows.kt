@@ -18,6 +18,7 @@ import com.sendbird.android.handler.MessageCollectionHandler
 import com.sendbird.android.handler.OpenChannelHandler
 import com.sendbird.android.message.BaseMessage
 import com.sendbird.android.message.SendingStatus
+import com.sendbird.android.user.RestrictedUser
 import java.util.UUID
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
@@ -129,6 +130,9 @@ sealed interface OpenChannelEvent {
     /** Also when the participant count, the operators or the frozen state changed. */
     data class ChannelChanged(val channel: OpenChannel) : OpenChannelEvent
     data class ChannelDeleted(val channelUrl: String) : OpenChannelEvent
+
+    /** The SDK has then removed the channel from the entered ones, and no longer delivers its messages. */
+    data class CurrentUserBanned(val channelUrl: String) : OpenChannelEvent
 }
 
 /**
@@ -176,6 +180,13 @@ fun openChannelEvents(targetChannelUrl: String? = null): Flow<OpenChannelEvent> 
         override fun onChannelDeleted(channelUrl: String, channelType: ChannelType) {
             if (channelType == ChannelType.OPEN && matches(channelUrl)) {
                 trySend(OpenChannelEvent.ChannelDeleted(channelUrl))
+            }
+        }
+
+        override fun onUserBanned(channel: BaseChannel, restrictedUser: RestrictedUser) {
+            val isCurrentUser = restrictedUser.userId == SendbirdChat.currentUser?.userId
+            if (channel is OpenChannel && matches(channel.url) && isCurrentUser) {
+                trySend(OpenChannelEvent.CurrentUserBanned(channel.url))
             }
         }
     })

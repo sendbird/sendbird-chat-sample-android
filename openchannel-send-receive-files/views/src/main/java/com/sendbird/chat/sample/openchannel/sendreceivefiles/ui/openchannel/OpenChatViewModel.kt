@@ -30,6 +30,7 @@ import com.sendbird.android.params.PreviousMessageListQueryParams
 import com.sendbird.android.params.UserMessageCreateParams
 import com.sendbird.android.params.UserMessageUpdateParams
 import com.sendbird.android.params.common.MessagePayloadFilter
+import com.sendbird.android.user.RestrictedUser
 import com.sendbird.chat.module.R as CommonR
 import com.sendbird.chat.module.utils.ChatSession
 import com.sendbird.chat.module.utils.Constants
@@ -111,6 +112,9 @@ class OpenChatViewModel(
     private val _closed = Channel<OpenChatClose>(Channel.CONFLATED)
     val closed: Flow<OpenChatClose> = _closed.receiveAsFlow()
     private var isClosed = false
+
+    /** The SDK has removed the channel from the entered ones, so it is not exited. */
+    private var isBanned = false
 
     private val handlerId = "OPEN_CHANNEL_CHAT_${UUID.randomUUID()}"
 
@@ -625,7 +629,7 @@ class OpenChatViewModel(
         unsentMessages.filterIsInstance<FileMessage>()
             .filter { it.sendingStatus != SendingStatus.PENDING }
             .forEach { UploadCopies.delete(getApplication(), it.uploadFile) }
-        if (releaseChannel(channelUrl)) channel?.exit(null)
+        if (releaseChannel(channelUrl) && !isBanned) channel?.exit(null)
     }
 
     private inner class ChannelHandler : OpenChannelHandler() {
@@ -648,6 +652,13 @@ class OpenChatViewModel(
 
         override fun onChannelChanged(channel: BaseChannel) {
             if (channel.url == channelUrl && channel is OpenChannel) onChannelChanged(channel)
+        }
+
+        /** Also for the current user, who then no longer receives the messages of the channel. */
+        override fun onUserBanned(channel: BaseChannel, restrictedUser: RestrictedUser) {
+            if (channel.url != channelUrl || restrictedUser.userId != SendbirdChat.currentUser?.userId) return
+            isBanned = true
+            close(getString(CommonR.string.banned_from_channel_msg))
         }
     }
 
