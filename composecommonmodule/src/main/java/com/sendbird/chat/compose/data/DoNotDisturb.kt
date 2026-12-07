@@ -22,9 +22,12 @@ data class DoNotDisturbSetting(val enabled: Boolean, val range: Pair<Int, Int>?)
 
 @Suppress("DEPRECATION")
 suspend fun getServerDoNotDisturb(): DoNotDisturbSetting {
-    val flag = SendbirdChat.awaitGetDoNotDisturb().isDoNotDisturbOn
+    val daily = SendbirdChat.awaitGetDoNotDisturb()
+    // Without a weekly schedule, such as when only setDoNotDisturb() set the range, the server
+    // applies the range of setDoNotDisturb().
     val range = SendbirdChat.awaitGetWeeklyDoNotDisturb().schedules.toDailyRange()
-    return DoNotDisturbSetting(enabled = flag && range != null, range = range)
+        ?: ((daily.startHour * 60 + daily.startMin) to (daily.endHour * 60 + daily.endMin))
+    return DoNotDisturbSetting(enabled = daily.isDoNotDisturbOn, range = range)
 }
 
 @Suppress("DEPRECATION")

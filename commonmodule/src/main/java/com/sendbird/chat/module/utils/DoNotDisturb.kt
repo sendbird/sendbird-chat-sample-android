@@ -26,13 +26,21 @@ object DoNotDisturb {
 
     /** Returns the range, or null when Do Not Disturb is off. */
     fun get(handler: (range: DoNotDisturbRange?, e: SendbirdException?) -> Unit) {
-        SendbirdChat.getDoNotDisturb { isOn, _, _, _, _, _, e ->
+        SendbirdChat.getDoNotDisturb { isOn, startHour, startMin, endHour, endMin, _, e ->
             if (e != null || !isOn) {
                 handler(null, e)
                 return@getDoNotDisturb
             }
             SendbirdChat.getWeeklyDoNotDisturb { result, weeklyError ->
-                handler(result?.schedules?.toDailyRange(), weeklyError)
+                if (weeklyError != null) {
+                    handler(null, weeklyError)
+                    return@getWeeklyDoNotDisturb
+                }
+                // Without a weekly schedule, such as when only setDoNotDisturb() set the range, the
+                // server applies the range of setDoNotDisturb().
+                val range = result?.schedules?.toDailyRange()
+                    ?: DoNotDisturbRange(startHour * 60 + startMin, endHour * 60 + endMin)
+                handler(range, null)
             }
         }
     }
