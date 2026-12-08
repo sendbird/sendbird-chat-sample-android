@@ -17,14 +17,16 @@ import com.sendbird.android.ktx.extension.awaitAddFriends
 import com.sendbird.android.ktx.extension.user.query.awaitNext
 import com.sendbird.android.params.ApplicationUserListQueryParams
 import com.sendbird.android.params.FriendListQueryParams
+import com.sendbird.android.user.User
+import com.sendbird.chat.compose.data.reconnections
 import com.sendbird.chat.compose.ui.PageSource
 import com.sendbird.chat.compose.ui.PagedState
 import com.sendbird.chat.compose.ui.QueryPager
 import com.sendbird.chat.compose.ui.components.BackTopAppBar
 import com.sendbird.chat.compose.ui.components.CollectEvents
+import com.sendbird.chat.compose.ui.components.LoadedUsers
 import com.sendbird.chat.compose.ui.components.SelectableUserList
 import com.sendbird.chat.compose.ui.components.UserItem
-import com.sendbird.chat.compose.ui.components.toUserItem
 import com.sendbird.chat.compose.ui.runCatchingCancellable
 import com.sendbird.chat.compose.ui.toUserMessage
 import kotlinx.coroutines.channels.Channel
@@ -70,6 +72,8 @@ class AddFriendsViewModel : ViewModel() {
         ids.also { excludedIds = it }
     }
 
+    private val loadedUsers = LoadedUsers()
+
     private val pager = QueryPager(viewModelScope) {
         // Listing all users needs "Allow retrieving user list" in the Sendbird Dashboard
         // (Settings > Application > Security). Most apps should turn it off before launch.
@@ -77,17 +81,20 @@ class AddFriendsViewModel : ViewModel() {
         PageSource(hasNext = { query.hasNext }) {
             val excluded = excludedIds()
             // A page of only friends would be empty, and an empty first page shows as an empty list.
-            var page: List<UserItem>
+            var page: List<User>
             do {
-                page = query.awaitNext().filter { it.userId !in excluded }.map { it.toUserItem() }
+                page = query.awaitNext().filter { it.userId !in excluded }
             } while (page.isEmpty() && query.hasNext)
-            page
+            loadedUsers.toUserItems(page)
         }
     }
     val users: StateFlow<PagedState<UserItem>> = pager.state
 
     init {
         pager.loadMore()
+        viewModelScope.launch {
+            reconnections().collect { pager.updateItems(loadedUsers::rebuild) }
+        }
     }
 
     fun loadMore() = pager.loadMore()

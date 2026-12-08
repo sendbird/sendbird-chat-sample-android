@@ -10,11 +10,12 @@ import com.sendbird.android.params.ApplicationUserListQueryParams
 import com.sendbird.android.params.GroupChannelCreateParams
 import com.sendbird.chat.compose.SampleCustomization
 import com.sendbird.chat.compose.data.AppPreferences
+import com.sendbird.chat.compose.data.reconnections
 import com.sendbird.chat.compose.ui.PageSource
 import com.sendbird.chat.compose.ui.PagedState
 import com.sendbird.chat.compose.ui.QueryPager
+import com.sendbird.chat.compose.ui.components.LoadedUsers
 import com.sendbird.chat.compose.ui.components.UserItem
-import com.sendbird.chat.compose.ui.components.toUserItem
 import com.sendbird.chat.compose.ui.runCatchingCancellable
 import com.sendbird.chat.compose.ui.toUserMessage
 import kotlinx.coroutines.channels.Channel
@@ -47,6 +48,8 @@ class CreateGroupChannelViewModel(
     private val _events = Channel<CreateGroupChannelEvent>(Channel.BUFFERED)
     val events: Flow<CreateGroupChannelEvent> = _events.receiveAsFlow()
 
+    private val loadedUsers = LoadedUsers()
+
     private val pager = QueryPager(viewModelScope) {
         /**
          * #################### SECURITY TIPS ####################
@@ -58,13 +61,16 @@ class CreateGroupChannelViewModel(
         val query = SendbirdChat.createApplicationUserListQuery(ApplicationUserListQueryParams(limit = PAGE_SIZE))
         PageSource(hasNext = { query.hasNext }) {
             val myUserId = SendbirdChat.currentUser?.userId
-            query.awaitNext().filter { it.userId != myUserId }.map { it.toUserItem() }
+            loadedUsers.toUserItems(query.awaitNext().filter { it.userId != myUserId })
         }
     }
     val users: StateFlow<PagedState<UserItem>> = pager.state
 
     init {
         pager.loadMore()
+        viewModelScope.launch {
+            reconnections().collect { pager.updateItems(loadedUsers::rebuild) }
+        }
     }
 
     fun loadMore() = pager.loadMore()

@@ -10,11 +10,12 @@ import com.sendbird.android.ktx.extension.channel.awaitGetChannel
 import com.sendbird.android.ktx.extension.channel.awaitInvite
 import com.sendbird.android.ktx.extension.user.query.awaitNext
 import com.sendbird.android.params.ApplicationUserListQueryParams
+import com.sendbird.chat.compose.data.reconnections
 import com.sendbird.chat.compose.ui.PageSource
 import com.sendbird.chat.compose.ui.PagedState
 import com.sendbird.chat.compose.ui.QueryPager
+import com.sendbird.chat.compose.ui.components.LoadedUsers
 import com.sendbird.chat.compose.ui.components.UserItem
-import com.sendbird.chat.compose.ui.components.toUserItem
 import com.sendbird.chat.compose.ui.navigation.InviteMembersDestination
 import com.sendbird.chat.compose.ui.runCatchingCancellable
 import com.sendbird.chat.compose.ui.toUserMessage
@@ -50,6 +51,8 @@ class InviteMembersViewModel(savedStateHandle: SavedStateHandle) : ViewModel() {
 
     private val channel = CompletableDeferred<GroupChannel>()
 
+    private val loadedUsers = LoadedUsers()
+
     private val pager = QueryPager(viewModelScope) {
         /**
          * #################### SECURITY TIPS ####################
@@ -61,7 +64,7 @@ class InviteMembersViewModel(savedStateHandle: SavedStateHandle) : ViewModel() {
         val query = SendbirdChat.createApplicationUserListQuery(ApplicationUserListQueryParams(limit = PAGE_SIZE))
         PageSource(hasNext = { query.hasNext }) {
             val memberIds = channel.await().members.map { it.userId }.toSet()
-            query.awaitNext().filter { it.userId !in memberIds }.map { it.toUserItem() }
+            loadedUsers.toUserItems(query.awaitNext().filter { it.userId !in memberIds })
         }
     }
     val users: StateFlow<PagedState<UserItem>> = pager.state
@@ -73,6 +76,9 @@ class InviteMembersViewModel(savedStateHandle: SavedStateHandle) : ViewModel() {
                 .onFailure { channel.completeExceptionally(it) }
         }
         pager.loadMore()
+        viewModelScope.launch {
+            reconnections().collect { pager.updateItems(loadedUsers::rebuild) }
+        }
     }
 
     fun loadMore() = pager.loadMore()

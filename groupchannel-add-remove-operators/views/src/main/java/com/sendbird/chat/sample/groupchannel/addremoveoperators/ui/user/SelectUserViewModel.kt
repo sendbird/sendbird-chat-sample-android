@@ -79,10 +79,13 @@ class SelectUserViewModel(
 
     init {
         viewModelScope.launch {
-            // Also after a reconnection, as the first page may have failed while offline.
+            // Also after a reconnection, as the first page may have failed while offline. The loaded
+            // users are shown again then, because User.profileUrl carries the eKey of the current
+            // connection, which changes at every connection and is empty after a login with the
+            // cached user while offline.
             ChatSession.connections().collect {
                 if (query == null) query = SendbirdChat.createApplicationUserListQuery(ApplicationUserListQueryParams())
-                if (users.isEmpty()) loadNext()
+                if (users.isEmpty()) loadNext() else publish()
             }
             if (query == null) {
                 _events.trySend(SelectUserEvent.ShowError(getString(CommonR.string.user_id_info_error)))

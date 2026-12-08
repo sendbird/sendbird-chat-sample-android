@@ -23,6 +23,27 @@ data class UserItem(
 fun User.toUserItem() =
     UserItem(userId = userId, nickname = nickname, profileUrl = profileUrl, profileCacheKey = plainProfileImageUrl)
 
+/**
+ * The users behind the rows of a list. With file encryption on, User.profileUrl carries the eKey of
+ * the current connection, which changes at every connection and is empty after a login with the
+ * cached user while offline. So after a reconnection, [rebuild] builds the rows again from the users,
+ * and the profile images not cached yet get a URL that the server accepts. Used on the main thread.
+ */
+class LoadedUsers {
+    private val users = HashMap<String, User>()
+
+    fun toUserItem(user: User): UserItem {
+        users[user.userId] = user
+        return user.toUserItem()
+    }
+
+    fun toUserItems(page: List<User>): List<UserItem> = page.map(::toUserItem)
+
+    fun rebuild(item: UserItem): UserItem = users[item.userId]?.toUserItem() ?: item
+
+    fun rebuild(items: List<UserItem>): List<UserItem> = items.map(::rebuild)
+}
+
 @Composable
 fun UserRow(
     user: UserItem,
