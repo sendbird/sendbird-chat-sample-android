@@ -27,14 +27,15 @@ import com.sendbird.android.ktx.extension.channel.awaitGetChannel
 import com.sendbird.android.ktx.extension.user.query.awaitNext
 import com.sendbird.android.params.ApplicationUserListQueryParams
 import com.sendbird.android.user.User
+import com.sendbird.chat.compose.data.reconnections
 import com.sendbird.chat.compose.ui.components.BackTopAppBar
 import com.sendbird.chat.compose.ui.components.EmptyListText
 import com.sendbird.chat.compose.ui.components.FullScreenLoading
 import com.sendbird.chat.compose.ui.components.LoadError
+import com.sendbird.chat.compose.ui.components.LoadedUsers
 import com.sendbird.chat.compose.ui.components.UserItem
 import com.sendbird.chat.compose.ui.components.UserRow
 import com.sendbird.chat.compose.ui.components.rememberListTimestampText
-import com.sendbird.chat.compose.ui.components.toUserItem
 import com.sendbird.chat.compose.ui.runCatchingCancellable
 import com.sendbird.chat.compose.ui.toUserMessage
 import kotlinx.coroutines.Job
@@ -66,6 +67,18 @@ class OnlineMembersViewModel(private val channelUrl: String) : ViewModel() {
 
     private var job: Job? = null
 
+    private val loadedUsers = LoadedUsers()
+
+    init {
+        viewModelScope.launch {
+            reconnections().collect {
+                _state.update { state ->
+                    state.copy(members = state.members?.map { it.copy(user = loadedUsers.rebuild(it.user)) })
+                }
+            }
+        }
+    }
+
     /**
      * The members of a channel carry the connection status they had when the channel was loaded.
      * The application user list returns the current status, so the members are looked up there.
@@ -85,7 +98,7 @@ class OnlineMembersViewModel(private val channelUrl: String) : ViewModel() {
                     },
                 )
                 buildList<User> { while (query.hasNext) addAll(query.awaitNext()) }
-                    .map { OnlineMemberItem(it.toUserItem(), it.connectionStatus == User.ConnectionStatus.ONLINE, it.lastSeenAt) }
+                    .map { OnlineMemberItem(loadedUsers.toUserItem(it), it.connectionStatus == User.ConnectionStatus.ONLINE, it.lastSeenAt) }
                     .sortedBy { it.user.nickname.ifBlank { it.user.userId }.lowercase() }
             }
                 .onSuccess { members -> _state.value = OnlineMembersUiState(members = members) }

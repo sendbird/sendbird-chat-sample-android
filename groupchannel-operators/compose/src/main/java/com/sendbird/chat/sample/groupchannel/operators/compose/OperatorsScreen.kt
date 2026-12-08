@@ -12,14 +12,16 @@ import com.sendbird.android.channel.GroupChannel
 import com.sendbird.android.ktx.extension.channel.awaitGetChannel
 import com.sendbird.android.ktx.extension.user.query.awaitNext
 import com.sendbird.android.user.query.OperatorListQuery
+import com.sendbird.chat.compose.data.reconnections
 import com.sendbird.chat.compose.ui.PageSource
 import com.sendbird.chat.compose.ui.PagedState
 import com.sendbird.chat.compose.ui.QueryPager
 import com.sendbird.chat.compose.ui.components.BackTopAppBar
+import com.sendbird.chat.compose.ui.components.LoadedUsers
 import com.sendbird.chat.compose.ui.components.PagedUserList
 import com.sendbird.chat.compose.ui.components.UserItem
-import com.sendbird.chat.compose.ui.components.toUserItem
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -27,19 +29,24 @@ data class OperatorsDestination(val channelUrl: String)
 
 class OperatorsViewModel(channelUrl: String) : ViewModel() {
 
+    private val loadedUsers = LoadedUsers()
+
     private val pager = QueryPager(viewModelScope) {
         var query: OperatorListQuery? = null
         PageSource(hasNext = { query?.hasNext ?: true }) {
             val operatorQuery = query ?: GroupChannel.awaitGetChannel(channelUrl)
                 .createOperatorListQuery(PAGE_SIZE)
                 .also { query = it }
-            operatorQuery.awaitNext().map { it.toUserItem() }
+            loadedUsers.toUserItems(operatorQuery.awaitNext())
         }
     }
     val operators: StateFlow<PagedState<UserItem>> = pager.state
 
     init {
         pager.loadMore()
+        viewModelScope.launch {
+            reconnections().collect { pager.updateItems(loadedUsers::rebuild) }
+        }
     }
 
     fun loadMore() = pager.loadMore()

@@ -9,6 +9,7 @@ import com.sendbird.android.channel.GroupChannel
 import com.sendbird.android.ktx.extension.awaitBlockUser
 import com.sendbird.android.ktx.extension.awaitUnblockUser
 import com.sendbird.android.ktx.extension.channel.awaitGetChannel
+import com.sendbird.chat.compose.data.reconnections
 import com.sendbird.chat.compose.ui.components.UserItem
 import com.sendbird.chat.compose.ui.components.toUserItem
 import com.sendbird.chat.compose.ui.navigation.MemberInfoDestination
@@ -39,6 +40,9 @@ class MemberInfoViewModel(savedStateHandle: SavedStateHandle) : ViewModel() {
 
     init {
         reload()
+        viewModelScope.launch {
+            reconnections().collect { reload() }
+        }
     }
 
     /** Loads the member again, for example after a sample changed the member's role. */

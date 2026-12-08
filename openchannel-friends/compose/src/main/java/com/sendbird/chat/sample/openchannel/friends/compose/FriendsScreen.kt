@@ -20,15 +20,16 @@ import com.sendbird.android.ktx.extension.awaitDeleteFriend
 import com.sendbird.android.ktx.extension.user.query.awaitNext
 import com.sendbird.android.params.FriendListQueryParams
 import com.sendbird.android.user.User
+import com.sendbird.chat.compose.data.reconnections
 import com.sendbird.chat.compose.ui.PageSource
 import com.sendbird.chat.compose.ui.PagedState
 import com.sendbird.chat.compose.ui.QueryPager
 import com.sendbird.chat.compose.ui.components.BackTopAppBar
+import com.sendbird.chat.compose.ui.components.LoadedUsers
 import com.sendbird.chat.compose.ui.components.PagedList
 import com.sendbird.chat.compose.ui.components.SnackbarMessages
 import com.sendbird.chat.compose.ui.components.UserItem
 import com.sendbird.chat.compose.ui.components.UserRow
-import com.sendbird.chat.compose.ui.components.toUserItem
 import com.sendbird.chat.compose.ui.runCatchingCancellable
 import com.sendbird.chat.compose.ui.toUserMessage
 import kotlinx.coroutines.channels.Channel
@@ -44,14 +45,16 @@ data object FriendsRoute
 @Immutable
 data class FriendItem(val user: UserItem, val isOnline: Boolean)
 
-private fun User.toFriendItem() = FriendItem(toUserItem(), connectionStatus == User.ConnectionStatus.ONLINE)
-
 /** The current user's friends, from a FriendListQuery. */
 class FriendsViewModel : ViewModel() {
 
+    private val loadedUsers = LoadedUsers()
+
     private val pager = QueryPager(viewModelScope) {
         val query = SendbirdChat.createFriendListQuery(FriendListQueryParams(limit = PAGE_SIZE))
-        PageSource(hasNext = { query.hasNext }) { query.awaitNext().map { it.toFriendItem() } }
+        PageSource(hasNext = { query.hasNext }) {
+            query.awaitNext().map { FriendItem(loadedUsers.toUserItem(it), it.connectionStatus == User.ConnectionStatus.ONLINE) }
+        }
     }
     val friends: StateFlow<PagedState<FriendItem>> = pager.state
 
@@ -60,6 +63,11 @@ class FriendsViewModel : ViewModel() {
 
     init {
         pager.loadMore()
+        viewModelScope.launch {
+            reconnections().collect {
+                pager.updateItems { items -> items.map { it.copy(user = loadedUsers.rebuild(it.user)) } }
+            }
+        }
     }
 
     fun loadMore() = pager.loadMore()

@@ -27,6 +27,7 @@ import com.sendbird.android.ktx.extension.message.query.awaitLoad
 import com.sendbird.android.message.BaseMessage
 import com.sendbird.android.message.FileMessage
 import com.sendbird.android.params.PreviousMessageListQueryParams
+import com.sendbird.chat.compose.data.reconnections
 import com.sendbird.chat.compose.ui.PageSource
 import com.sendbird.chat.compose.ui.PagedState
 import com.sendbird.chat.compose.ui.QueryPager
@@ -36,6 +37,7 @@ import com.sendbird.chat.compose.ui.components.PagedList
 import com.sendbird.chat.compose.ui.components.rememberImageModel
 import com.sendbird.chat.compose.ui.components.rememberListTimestampText
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 @Immutable
 data class MessageRow(
@@ -70,6 +72,9 @@ fun BaseMessage.toMessageRow(): MessageRow {
 /** The messages of the channel with [customType], newest first. */
 class PinnedMessagesViewModel(channelUrl: String, customType: String) : ViewModel() {
 
+    /** The messages behind the rows, to build the rows again after a reconnection with the current eKey. */
+    private val loadedMessages = HashMap<Long, BaseMessage>()
+
     private val pager = QueryPager(viewModelScope) {
         val query = BaseChannel.createPreviousMessageListQuery(
             ChannelType.GROUP,
@@ -80,15 +85,25 @@ class PinnedMessagesViewModel(channelUrl: String, customType: String) : ViewMode
                 limit = PAGE_SIZE
             },
         )
-        PageSource(hasNext = { query.hasMore }) { query.awaitLoad().map { it.toMessageRow() } }
+        PageSource(hasNext = { query.hasMore }) { query.awaitLoad().map(::toRow) }
     }
     val messages: StateFlow<PagedState<MessageRow>> = pager.state
 
     init {
         pager.loadMore()
+        viewModelScope.launch {
+            reconnections().collect {
+                pager.updateItems { rows -> rows.map { loadedMessages[it.messageId]?.toMessageRow() ?: it } }
+            }
+        }
     }
 
     fun loadMore() = pager.loadMore()
+
+    private fun toRow(message: BaseMessage): MessageRow {
+        loadedMessages[message.messageId] = message
+        return message.toMessageRow()
+    }
 
     private companion object {
         const val PAGE_SIZE = 30

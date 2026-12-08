@@ -22,15 +22,17 @@ import com.sendbird.android.ktx.extension.channel.awaitGetChannel
 import com.sendbird.android.ktx.extension.user.query.awaitNext
 import com.sendbird.android.params.MemberListQueryParams
 import com.sendbird.android.user.query.MemberListQuery
+import com.sendbird.chat.compose.data.reconnections
 import com.sendbird.chat.compose.ui.PageSource
 import com.sendbird.chat.compose.ui.PagedState
 import com.sendbird.chat.compose.ui.QueryPager
 import com.sendbird.chat.compose.ui.components.BackTopAppBar
+import com.sendbird.chat.compose.ui.components.LoadedUsers
 import com.sendbird.chat.compose.ui.components.PagedList
 import com.sendbird.chat.compose.ui.components.UserItem
 import com.sendbird.chat.compose.ui.components.UserRow
-import com.sendbird.chat.compose.ui.components.toUserItem
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -41,13 +43,15 @@ data class MemberRoleItem(val user: UserItem, val isOperator: Boolean)
 
 class MemberRolesViewModel(channelUrl: String) : ViewModel() {
 
+    private val loadedUsers = LoadedUsers()
+
     private val pager = QueryPager(viewModelScope) {
         var query: MemberListQuery? = null
         PageSource(hasNext = { query?.hasNext ?: true }) {
             val memberQuery = query ?: GroupChannel.awaitGetChannel(channelUrl)
                 .createMemberListQuery(MemberListQueryParams(limit = PAGE_SIZE))
                 .also { query = it }
-            memberQuery.awaitNext().map { MemberRoleItem(it.toUserItem(), isOperator = it.role == Role.OPERATOR) }
+            memberQuery.awaitNext().map { MemberRoleItem(loadedUsers.toUserItem(it), isOperator = it.role == Role.OPERATOR) }
         }
     }
     val members: StateFlow<PagedState<MemberRoleItem>> = pager.state
@@ -57,6 +61,11 @@ class MemberRolesViewModel(channelUrl: String) : ViewModel() {
 
     init {
         pager.loadMore()
+        viewModelScope.launch {
+            reconnections().collect {
+                pager.updateItems { items -> items.map { it.copy(user = loadedUsers.rebuild(it.user)) } }
+            }
+        }
     }
 
     fun loadMore() = pager.loadMore()

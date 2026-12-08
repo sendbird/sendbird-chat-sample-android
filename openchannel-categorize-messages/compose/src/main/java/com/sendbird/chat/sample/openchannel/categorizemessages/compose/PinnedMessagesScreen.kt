@@ -18,6 +18,7 @@ import com.sendbird.android.message.BaseMessage
 import com.sendbird.android.message.FileMessage
 import com.sendbird.android.message.query.PreviousMessageListQuery
 import com.sendbird.android.params.PreviousMessageListQueryParams
+import com.sendbird.chat.compose.data.reconnections
 import com.sendbird.chat.compose.ui.PageSource
 import com.sendbird.chat.compose.ui.PagedState
 import com.sendbird.chat.compose.ui.QueryPager
@@ -26,6 +27,7 @@ import com.sendbird.chat.compose.ui.components.BackTopAppBar
 import com.sendbird.chat.compose.ui.components.PagedList
 import com.sendbird.chat.compose.ui.components.rememberListTimestampText
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -55,6 +57,9 @@ private fun BaseMessage.toPinnedItem() = PinnedMessageItem(
 /** The pinned messages of a channel, newest first: those with the custom type [PINNED_MESSAGE_TYPE]. */
 class PinnedMessagesViewModel(channelUrl: String) : ViewModel() {
 
+    /** The messages behind the rows, to build the rows again after a reconnection with the current eKey. */
+    private val loadedMessages = HashMap<Long, BaseMessage>()
+
     private val pager = QueryPager(viewModelScope) {
         var query: PreviousMessageListQuery? = null
         PageSource(hasNext = { query?.hasMore ?: true }) {
@@ -64,16 +69,26 @@ class PinnedMessagesViewModel(channelUrl: String) : ViewModel() {
                 )
                 .also { query = it }
             // Each page comes oldest first and is older than the page before.
-            current.awaitLoad().asReversed().map { it.toPinnedItem() }
+            current.awaitLoad().asReversed().map(::toItem)
         }
     }
     val state: StateFlow<PagedState<PinnedMessageItem>> = pager.state
 
     init {
         pager.loadMore()
+        viewModelScope.launch {
+            reconnections().collect {
+                pager.updateItems { items -> items.map { loadedMessages[it.messageId]?.toPinnedItem() ?: it } }
+            }
+        }
     }
 
     fun loadMore() = pager.loadMore()
+
+    private fun toItem(message: BaseMessage): PinnedMessageItem {
+        loadedMessages[message.messageId] = message
+        return message.toPinnedItem()
+    }
 
     private companion object {
         const val PAGE_SIZE = 30

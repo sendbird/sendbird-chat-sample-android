@@ -28,14 +28,15 @@ import com.sendbird.android.params.MemberListQueryParams
 import com.sendbird.android.user.query.BannedUserListQuery
 import com.sendbird.android.user.query.MemberListQuery
 import com.sendbird.android.user.query.MutedMemberFilter
+import com.sendbird.chat.compose.data.reconnections
 import com.sendbird.chat.compose.ui.PageSource
 import com.sendbird.chat.compose.ui.PagedState
 import com.sendbird.chat.compose.ui.QueryPager
 import com.sendbird.chat.compose.ui.components.BackTopAppBar
 import com.sendbird.chat.compose.ui.components.FullScreenLoading
+import com.sendbird.chat.compose.ui.components.LoadedUsers
 import com.sendbird.chat.compose.ui.components.PagedUserList
 import com.sendbird.chat.compose.ui.components.UserItem
-import com.sendbird.chat.compose.ui.components.toUserItem
 import com.sendbird.chat.compose.ui.runCatchingCancellable
 import com.sendbird.chat.compose.ui.toUserMessage
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,11 +60,13 @@ class RestrictedUsersViewModel(private val channelUrl: String) : ViewModel() {
     private val _state = MutableStateFlow(RestrictedUsersUiState())
     val state: StateFlow<RestrictedUsersUiState> = _state.asStateFlow()
 
+    private val loadedUsers = LoadedUsers()
+
     private val bannedPager = QueryPager(viewModelScope) {
         var query: BannedUserListQuery? = null
         PageSource(hasNext = { query?.hasNext ?: true }) {
             val bannedQuery = query ?: channel().createBannedUserListQuery(PAGE_SIZE).also { query = it }
-            bannedQuery.awaitNext().map { it.toUserItem() }
+            loadedUsers.toUserItems(bannedQuery.awaitNext())
         }
     }
     val bannedUsers: StateFlow<PagedState<UserItem>> = bannedPager.state
@@ -74,7 +77,7 @@ class RestrictedUsersViewModel(private val channelUrl: String) : ViewModel() {
             val mutedQuery = query ?: channel()
                 .createMemberListQuery(MemberListQueryParams(mutedMemberFilter = MutedMemberFilter.MUTED, limit = PAGE_SIZE))
                 .also { query = it }
-            mutedQuery.awaitNext().map { it.toUserItem() }
+            loadedUsers.toUserItems(mutedQuery.awaitNext())
         }
     }
     val mutedMembers: StateFlow<PagedState<UserItem>> = mutedPager.state
@@ -92,6 +95,12 @@ class RestrictedUsersViewModel(private val channelUrl: String) : ViewModel() {
                     }
                 }
                 .onFailure { _state.value = RestrictedUsersUiState(error = it.toUserMessage()) }
+        }
+        viewModelScope.launch {
+            reconnections().collect {
+                bannedPager.updateItems(loadedUsers::rebuild)
+                mutedPager.updateItems(loadedUsers::rebuild)
+            }
         }
     }
 

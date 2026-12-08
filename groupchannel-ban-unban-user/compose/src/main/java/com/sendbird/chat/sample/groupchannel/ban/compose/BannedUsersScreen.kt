@@ -18,14 +18,15 @@ import com.sendbird.android.ktx.extension.channel.awaitGetChannel
 import com.sendbird.android.ktx.extension.channel.awaitUnbanUser
 import com.sendbird.android.ktx.extension.user.query.awaitNext
 import com.sendbird.android.user.query.BannedUserListQuery
+import com.sendbird.chat.compose.data.reconnections
 import com.sendbird.chat.compose.ui.PageSource
 import com.sendbird.chat.compose.ui.PagedState
 import com.sendbird.chat.compose.ui.QueryPager
 import com.sendbird.chat.compose.ui.components.BackTopAppBar
+import com.sendbird.chat.compose.ui.components.LoadedUsers
 import com.sendbird.chat.compose.ui.components.PagedUserList
 import com.sendbird.chat.compose.ui.components.SnackbarMessages
 import com.sendbird.chat.compose.ui.components.UserItem
-import com.sendbird.chat.compose.ui.components.toUserItem
 import com.sendbird.chat.compose.ui.runCatchingCancellable
 import com.sendbird.chat.compose.ui.toUserMessage
 import kotlinx.coroutines.channels.Channel
@@ -40,13 +41,15 @@ data class BannedUsersDestination(val channelUrl: String)
 
 class BannedUsersViewModel(private val channelUrl: String) : ViewModel() {
 
+    private val loadedUsers = LoadedUsers()
+
     private val pager = QueryPager(viewModelScope) {
         var query: BannedUserListQuery? = null
         PageSource(hasNext = { query?.hasNext ?: true }) {
             val bannedQuery = query ?: GroupChannel.awaitGetChannel(channelUrl)
                 .createBannedUserListQuery(PAGE_SIZE)
                 .also { query = it }
-            bannedQuery.awaitNext().map { it.toUserItem() }
+            loadedUsers.toUserItems(bannedQuery.awaitNext())
         }
     }
 
@@ -58,6 +61,9 @@ class BannedUsersViewModel(private val channelUrl: String) : ViewModel() {
 
     init {
         pager.loadMore()
+        viewModelScope.launch {
+            reconnections().collect { pager.updateItems(loadedUsers::rebuild) }
+        }
     }
 
     fun loadMore() = pager.loadMore()

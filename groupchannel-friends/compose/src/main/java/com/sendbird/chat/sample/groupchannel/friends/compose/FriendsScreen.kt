@@ -26,14 +26,15 @@ import com.sendbird.android.SendbirdChat
 import com.sendbird.android.ktx.extension.awaitDeleteFriend
 import com.sendbird.android.ktx.extension.user.query.awaitNext
 import com.sendbird.android.params.FriendListQueryParams
+import com.sendbird.chat.compose.data.reconnections
 import com.sendbird.chat.compose.ui.PageSource
 import com.sendbird.chat.compose.ui.PagedState
 import com.sendbird.chat.compose.ui.QueryPager
 import com.sendbird.chat.compose.ui.components.BackTopAppBar
+import com.sendbird.chat.compose.ui.components.LoadedUsers
 import com.sendbird.chat.compose.ui.components.PagedUserList
 import com.sendbird.chat.compose.ui.components.SnackbarMessages
 import com.sendbird.chat.compose.ui.components.UserItem
-import com.sendbird.chat.compose.ui.components.toUserItem
 import com.sendbird.chat.compose.ui.runCatchingCancellable
 import com.sendbird.chat.compose.ui.toUserMessage
 import com.sendbird.chat.compose.R as CommonR
@@ -49,9 +50,11 @@ data object FriendsDestination
 
 class FriendsViewModel : ViewModel() {
 
+    private val loadedUsers = LoadedUsers()
+
     private val pager = QueryPager(viewModelScope) {
         val query = SendbirdChat.createFriendListQuery(FriendListQueryParams(limit = PAGE_SIZE))
-        PageSource(hasNext = { query.hasNext }) { query.awaitNext().map { it.toUserItem() } }
+        PageSource(hasNext = { query.hasNext }) { loadedUsers.toUserItems(query.awaitNext()) }
     }
     val friends: StateFlow<PagedState<UserItem>> = pager.state
 
@@ -63,6 +66,9 @@ class FriendsViewModel : ViewModel() {
 
     init {
         pager.loadMore()
+        viewModelScope.launch {
+            reconnections().collect { pager.updateItems(loadedUsers::rebuild) }
+        }
     }
 
     fun loadMore() = pager.loadMore()
