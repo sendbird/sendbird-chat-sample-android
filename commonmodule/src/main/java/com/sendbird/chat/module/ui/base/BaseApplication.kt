@@ -33,19 +33,25 @@ open class BaseApplication : Application() {
      * Other failures turn local caching off, and the app still works.
      */
     protected fun onInitFinished(e: SendbirdException? = null) {
-        if (e?.code != SendbirdError.ERR_INITIALIZATION_CANCELED) {
+        // After ERR_INITIALIZATION_CANCELED, the SDK can report success for the next init() with the
+        // same params without having started, and connect() then throws. isInitialized tells.
+        if (e?.code != SendbirdError.ERR_INITIALIZATION_CANCELED && SendbirdChat.isInitialized) {
             initAttempts = 0
             ChatSession.onInitStateChanged(InitState.Finished, ::restartInit)
             onSdkReady()
             return
         }
-        Log.w(TAG, "SendbirdChat.init() could not start the SDK", e)
+        val error = e ?: SendbirdException(
+            "SendbirdChat.init() finished, but the SDK did not start.",
+            SendbirdError.ERR_INITIALIZATION_CANCELED,
+        )
+        Log.w(TAG, "SendbirdChat.init() could not start the SDK", error)
         initAttempts++
         if (initAttempts < MAX_INIT_ATTEMPTS) {
             mainHandler.postDelayed(::sendbirdChatInit, INIT_RETRY_DELAY_MS shl (initAttempts - 1))
         } else {
             initAttempts = 0
-            ChatSession.onInitStateChanged(InitState.Failed(e), ::restartInit)
+            ChatSession.onInitStateChanged(InitState.Failed(error), ::restartInit)
         }
     }
 

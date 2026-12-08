@@ -125,6 +125,14 @@ class ChatSession(
             }
             .collect { result -> if (result == InitResult.Migrating) _isMigrating.value = true }
         _isMigrating.value = false
+        // After ERR_INITIALIZATION_CANCELED, the SDK can report success for the next init() with the
+        // same params without having started, and connect() then throws. isInitialized tells.
+        if (notStarted == null && !SendbirdChat.isInitialized) {
+            notStarted = SendbirdException(
+                "SendbirdChat.init() finished, but the SDK did not start.",
+                SendbirdError.ERR_INITIALIZATION_CANCELED,
+            )
+        }
         return notStarted
     }
 
