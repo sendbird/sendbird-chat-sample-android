@@ -17,7 +17,6 @@ import com.sendbird.android.ktx.extension.awaitAddFriends
 import com.sendbird.android.ktx.extension.user.query.awaitNext
 import com.sendbird.android.params.ApplicationUserListQueryParams
 import com.sendbird.android.params.FriendListQueryParams
-import com.sendbird.android.user.User
 import com.sendbird.chat.compose.data.reconnections
 import com.sendbird.chat.compose.ui.PageSource
 import com.sendbird.chat.compose.ui.PagedState
@@ -80,12 +79,7 @@ class AddFriendsViewModel : ViewModel() {
         val query = SendbirdChat.createApplicationUserListQuery(ApplicationUserListQueryParams(limit = PAGE_SIZE))
         PageSource(hasNext = { query.hasNext }) {
             val excluded = excludedIds()
-            // A page of only friends would be empty, and an empty first page shows as an empty list.
-            var page: List<User>
-            do {
-                page = query.awaitNext().filter { it.userId !in excluded }
-            } while (page.isEmpty() && query.hasNext)
-            loadedUsers.toUserItems(page)
+            loadedUsers.toUserItems(query.awaitNext().filter { it.userId !in excluded })
         }
     }
     val users: StateFlow<PagedState<UserItem>> = pager.state

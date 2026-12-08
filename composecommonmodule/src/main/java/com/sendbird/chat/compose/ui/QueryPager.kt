@@ -57,7 +57,7 @@ class QueryPager<T>(
         val current = source
         _state.update { it.copy(isLoading = true, isRefreshing = replace, error = null) }
         job = scope.launch {
-            runCatchingCancellable { current.next() }
+            runCatchingCancellable { current.nextNonEmpty() }
                 .onSuccess { page ->
                     _state.update {
                         it.copy(
@@ -74,5 +74,17 @@ class QueryPager<T>(
                     }
                 }
         }
+    }
+
+    /**
+     * A source may filter out every row of a page, such as a page of only channel members. An empty
+     * page adds no row to scroll to, so the list would never ask for the next one.
+     */
+    private suspend fun PageSource<T>.nextNonEmpty(): List<T> {
+        var page: List<T>
+        do {
+            page = next()
+        } while (page.isEmpty() && hasNext())
+        return page
     }
 }
