@@ -226,3 +226,23 @@ fun reconnections(): Flow<Unit> = callbackFlow {
     })
     awaitClose { SendbirdChat.removeConnectionHandler(handlerId) }
 }.conflate()
+
+/**
+ * Emits when the connection drops. The SDK reports the start of every reconnection, also when the app
+ * returns from the background, before it reports that the reconnection succeeded.
+ */
+fun connectionLosses(): Flow<Unit> = callbackFlow {
+    val handlerId = "connection-loss-${UUID.randomUUID()}"
+    SendbirdChat.addConnectionHandler(handlerId, object : ConnectionHandler {
+        override fun onConnected(userId: String) = Unit
+        override fun onDisconnected(userId: String) {
+            trySend(Unit)
+        }
+        override fun onReconnectStarted() {
+            trySend(Unit)
+        }
+        override fun onReconnectFailed() = Unit
+        override fun onReconnectSucceeded() = Unit
+    })
+    awaitClose { SendbirdChat.removeConnectionHandler(handlerId) }
+}.conflate()

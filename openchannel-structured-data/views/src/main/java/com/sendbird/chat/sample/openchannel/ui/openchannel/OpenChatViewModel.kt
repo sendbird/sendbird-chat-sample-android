@@ -12,6 +12,7 @@ import com.sendbird.android.channel.BaseChannel
 import com.sendbird.android.channel.ChannelType
 import com.sendbird.android.channel.OpenChannel
 import com.sendbird.android.exception.SendbirdException
+import com.sendbird.android.handler.ConnectionHandler
 import com.sendbird.android.handler.FileMessageHandler
 import com.sendbird.android.handler.GetMessageChangeLogsHandler
 import com.sendbird.android.handler.OpenChannelHandler
@@ -145,6 +146,12 @@ class OpenChatViewModel(
     private var catchUpGeneration = 0
 
     /**
+     * The createdAt of the newest sent message when the connection dropped, or 0 when none was loaded.
+     * The catch-up after the reconnection starts there. Null once a catch-up succeeded.
+     */
+    private var missedSince: Long? = null
+
+    /**
      * The changes to the sent messages while the latest messages load, such as a message received
      * or sent meanwhile. The result may miss them, so they are applied to it again. Null while no
      * such load runs.
@@ -171,6 +178,7 @@ class OpenChatViewModel(
         } else {
             holdChannel(channelUrl)
             SendbirdChat.addChannelHandler(handlerId, ChannelHandler())
+            SendbirdChat.addConnectionHandler(handlerId, ConnectionLossHandler())
             viewModelScope.launch {
                 var isLoggedIn = false
                 ChatSession.connections().collect { isReconnection ->
@@ -241,7 +249,7 @@ class OpenChatViewModel(
      */
     private fun retryEnter() {
         if (SendbirdChat.connectionState != ConnectionState.OPEN) return
-        val delayMs = (ENTER_RETRY_DELAY_MS * ++enterRetries).coerceAtMost(ENTER_RETRY_MAX_DELAY_MS)
+        val delayMs = (RETRY_DELAY_MS * ++enterRetries).coerceAtMost(RETRY_MAX_DELAY_MS)
         viewModelScope.launch {
             delay(delayMs)
             if (channel == null && !isEntering) enterChannel()
@@ -264,11 +272,21 @@ class OpenChatViewModel(
                 !ChatSession.isTemporary(e) -> close(e.message)
                 // While disconnected, the next reconnection enters instead.
                 SendbirdChat.connectionState == ConnectionState.OPEN -> viewModelScope.launch {
-                    delay((ENTER_RETRY_DELAY_MS * attempt).coerceAtMost(ENTER_RETRY_MAX_DELAY_MS))
+                    delay((RETRY_DELAY_MS * attempt).coerceAtMost(RETRY_MAX_DELAY_MS))
                     if (generation == reenterGeneration) reenterChannel(generation, attempt + 1)
                 }
             }
         }
+    }
+
+    /**
+     * Messages that arrive once the channel is entered again are newer than the missed ones, so the
+     * catch-up starts from the newest message loaded before the connection dropped. A catch-up that
+     * has not succeeded yet keeps its starting point across further disconnections.
+     */
+    private fun onConnectionLost() {
+        if (channel == null || missedSince != null) return
+        missedSince = sentMessages.maxOfOrNull { it.createdAt } ?: 0L
     }
 
     private fun onEntered(openChannel: OpenChannel) {
@@ -291,8 +309,14 @@ class OpenChatViewModel(
     /**
      * Replaces the sent messages with the latest ones, and applies the changes made while they load.
      * A query that a later reload has replaced is out of date, so its result is dropped.
+     *
+     * @param onFailed Handles a failure instead of showing it.
      */
-    private fun loadLatestMessages(scroll: Boolean = true) {
+    private fun loadLatestMessages(
+        scroll: Boolean = true,
+        onLoaded: () -> Unit = {},
+        onFailed: ((SendbirdException?) -> Unit)? = null,
+    ) {
         val channel = channel ?: return
         val params = PreviousMessageListQueryParams().apply {
             limit = MESSAGE_LIST_LIMIT
@@ -309,7 +333,7 @@ class OpenChatViewModel(
             if (newQuery !== query) return@load
             changesDuringLoad = null
             if (e != null || list == null) {
-                _toasts.trySend("${e?.message}")
+                if (onFailed != null) onFailed(e) else _toasts.trySend("${e?.message}")
                 return@load
             }
             sentMessages.clear()
@@ -317,61 +341,101 @@ class OpenChatViewModel(
             changes.forEach { it() }
             publish()
             if (scroll) requestScroll()
+            onLoaded()
         }
     }
 
     /**
      * Adds the messages sent while disconnected, then applies the edits and deletions made meanwhile,
      * so that the list keeps the pages the user scrolled to and its position. When too many messages
-     * were missed, or none is loaded, it loads the latest messages instead.
+     * were missed, or none was loaded, it loads the latest messages instead.
      */
-    private fun catchUp(channel: OpenChannel) {
-        val newest = sentMessages.maxOfOrNull { it.createdAt }
-        if (newest == null) {
-            loadLatestMessages(scroll = false)
+    private fun catchUp(channel: OpenChannel, generation: Int = ++catchUpGeneration, attempt: Int = 1) {
+        val since = missedSince ?: sentMessages.maxOfOrNull { it.createdAt } ?: 0L
+        missedSince = since
+        if (since == 0L) {
+            loadLatestInstead(channel, generation, attempt)
             return
         }
-        val generation = ++catchUpGeneration
         val params = MessageListParams().apply {
             previousResultSize = 0
             nextResultSize = CATCH_UP_LIMIT
             // The same messages as the loaded ones.
             replyType = ReplyType.ALL
         }
-        channel.getMessagesByTimestamp(newest, params) { missed, e ->
+        channel.getMessagesByTimestamp(since, params) { missed, e ->
             if (generation != catchUpGeneration) return@getMessagesByTimestamp
             if (e != null || missed == null) {
-                _toasts.trySend("${e?.message}")
+                onCatchUpFailed(channel, generation, attempt, e, isLoadingLatest = false)
                 return@getMessagesByTimestamp
             }
             if (missed.size >= CATCH_UP_LIMIT) {
-                loadLatestMessages(scroll = false)
+                loadLatestInstead(channel, generation, attempt)
                 return@getMessagesByTimestamp
             }
             missed.forEach(::addLoaded)
             publish()
-            applyChangeLogs(channel, generation, since = newest, token = null)
+            applyChangeLogs(channel, generation, attempt, since, token = null)
         }
     }
 
     /** Applies the edits and deletions since [since], page by page. */
-    private fun applyChangeLogs(channel: OpenChannel, generation: Int, since: Long, token: String?) {
+    private fun applyChangeLogs(channel: OpenChannel, generation: Int, attempt: Int, since: Long, token: String?) {
         val params = MessageChangeLogsParams(MessagePayloadFilter(), ReplyType.ALL)
         val handler = GetMessageChangeLogsHandler { updated, deletedIds, hasMore, nextToken, e ->
             if (generation != catchUpGeneration) return@GetMessageChangeLogsHandler
             if (e != null) {
-                _toasts.trySend("${e.message}")
+                onCatchUpFailed(channel, generation, attempt, e, isLoadingLatest = false)
                 return@GetMessageChangeLogsHandler
             }
             // Only the loaded messages are replaced: adding others would leave holes in the list.
             updated.orEmpty().forEach(::replaceSent)
             deletedIds.orEmpty().forEach(::removeSent)
-            if (hasMore && !nextToken.isNullOrEmpty()) applyChangeLogs(channel, generation, since, nextToken)
+            if (hasMore && !nextToken.isNullOrEmpty()) {
+                applyChangeLogs(channel, generation, attempt, since, nextToken)
+            } else {
+                missedSince = null
+            }
         }
         if (token == null) {
             channel.getMessageChangeLogsSinceTimestamp(since, params, handler)
         } else {
             channel.getMessageChangeLogsSinceToken(token, params, handler)
+        }
+    }
+
+    /** Drops the pages loaded before, so that the list has no gap. */
+    private fun loadLatestInstead(channel: OpenChannel, generation: Int, attempt: Int) {
+        loadLatestMessages(
+            scroll = false,
+            onLoaded = { if (generation == catchUpGeneration) missedSince = null },
+            onFailed = { e ->
+                if (generation == catchUpGeneration) onCatchUpFailed(channel, generation, attempt, e, isLoadingLatest = true)
+            },
+        )
+    }
+
+    /**
+     * Retries a temporary failure while connected; once disconnected, the next reconnection catches up
+     * from the same point. After another failure to load the gap, it loads the latest messages instead.
+     */
+    private fun onCatchUpFailed(
+        channel: OpenChannel,
+        generation: Int,
+        attempt: Int,
+        e: SendbirdException?,
+        isLoadingLatest: Boolean,
+    ) {
+        when {
+            ChatSession.isTemporary(e) -> {
+                if (SendbirdChat.connectionState != ConnectionState.OPEN) return
+                viewModelScope.launch {
+                    delay((RETRY_DELAY_MS * attempt).coerceAtMost(RETRY_MAX_DELAY_MS))
+                    if (generation == catchUpGeneration) catchUp(channel, generation, attempt + 1)
+                }
+            }
+            isLoadingLatest -> _toasts.trySend("${e?.message}")
+            else -> loadLatestInstead(channel, generation, attempt)
         }
     }
 
@@ -630,6 +694,7 @@ class OpenChatViewModel(
     override fun onCleared() {
         if (channelUrl.isBlank()) return
         SendbirdChat.removeChannelHandler(handlerId)
+        SendbirdChat.removeConnectionHandler(handlerId)
         // Failed open channel messages live only in this ViewModel, so nothing can resend them now.
         unsentMessages.filterIsInstance<FileMessage>()
             .filter { it.sendingStatus != SendingStatus.PENDING }
@@ -667,11 +732,22 @@ class OpenChatViewModel(
         }
     }
 
+    private inner class ConnectionLossHandler : ConnectionHandler {
+        override fun onConnected(userId: String) = Unit
+        override fun onDisconnected(userId: String) = onConnectionLost()
+
+        // The SDK reports the start of every reconnection, also when the app returns from the
+        // background, before it reports that the reconnection succeeded.
+        override fun onReconnectStarted() = onConnectionLost()
+        override fun onReconnectFailed() = Unit
+        override fun onReconnectSucceeded() = Unit
+    }
+
     private companion object {
         const val MESSAGE_LIST_LIMIT = 20
         const val CATCH_UP_LIMIT = 100
-        const val ENTER_RETRY_DELAY_MS = 3_000L
-        const val ENTER_RETRY_MAX_DELAY_MS = 30_000L
+        const val RETRY_DELAY_MS = 3_000L
+        const val RETRY_MAX_DELAY_MS = 30_000L
 
         const val KEY_COLOR = "color"
         const val KEY_BACKGROUND = "background"

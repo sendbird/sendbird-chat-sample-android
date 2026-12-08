@@ -44,6 +44,7 @@ import com.sendbird.android.params.UserMessageUpdateParams
 import com.sendbird.chat.compose.SampleCustomization
 import com.sendbird.chat.compose.data.OpenChannelEvent
 import com.sendbird.chat.compose.data.awaitDeleteMessage
+import com.sendbird.chat.compose.data.connectionLosses
 import com.sendbird.chat.compose.data.copyToUploads
 import com.sendbird.chat.compose.data.deleteUpload
 import com.sendbird.chat.compose.data.isTemporarySendbirdError
@@ -144,6 +145,12 @@ class OpenChatViewModel(
     /** The rename or deletion of the channel in progress. Only one runs at a time. */
     private var channelChange: Job? = null
 
+    /**
+     * The createdAt of the newest sent message when the connection dropped, or 0 when none was loaded.
+     * The catch-up after the reconnection starts there. Null once a catch-up succeeded.
+     */
+    private var missedSince: Long? = null
+
     /** Conflated, so a burst of SDK events causes at most one pending rebuild. */
     private val rebuildRequests = Channel<Unit>(Channel.CONFLATED)
 
@@ -177,6 +184,7 @@ class OpenChatViewModel(
                 updateChannelInfo(openChannel)
                 previousQuery = openChannel.createPreviousMessageListQuery(previousMessageListQueryParams())
                 launch { openChannelEvents(channelUrl).collect(::onChannelEvent) }
+                launch { connectionLosses().collect { onConnectionLost() } }
                 launch { reconnections().collectLatest { reenterAfterReconnect(openChannel) } }
                 loadPrevious()
             }.onFailure { e ->
@@ -262,24 +270,57 @@ class OpenChatViewModel(
             }
             // While disconnected, the next reconnection enters instead.
             if (SendbirdChat.connectionState != ConnectionState.OPEN) return
-            delay((ENTER_RETRY_DELAY_MILLIS * attempt++).coerceAtMost(ENTER_RETRY_MAX_DELAY_MILLIS))
+            delay((RETRY_DELAY_MILLIS * attempt++).coerceAtMost(RETRY_MAX_DELAY_MILLIS))
         }
         catchUpAfterReconnect(openChannel)
     }
 
     /**
+     * Messages that arrive once the channel is entered again are newer than the missed ones, so the
+     * catch-up starts from the newest message loaded before the connection dropped. A catch-up that
+     * has not succeeded yet keeps its starting point across further disconnections.
+     */
+    private fun onConnectionLost() {
+        if (missedSince == null) missedSince = newestSentAt() ?: 0L
+    }
+
+    private fun newestSentAt(): Long? =
+        messages.values.filter { it.sendingStatus == SendingStatus.SUCCEEDED }.maxOfOrNull { it.createdAt }
+
+    /**
      * After a reconnect the channel is entered again. This fetches the messages sent while
-     * disconnected, then the changelogs for edits and deletions since the newest loaded message.
-     * When too many messages were missed, or there is no starting point, it loads the latest page instead.
+     * disconnected, then the changelogs for edits and deletions since then. When too many messages
+     * were missed, none was loaded, or the gap can't be loaded, it loads the latest page instead.
+     * A temporary failure is retried while connected; once disconnected, the next reconnection
+     * catches up from the same point.
      */
     private suspend fun catchUpAfterReconnect(openChannel: OpenChannel) {
-        val newest = messages.values
-            .filter { it.sendingStatus == SendingStatus.SUCCEEDED }
-            .maxOfOrNull { it.createdAt }
-        runCatchingCancellable {
-            if (newest == null || !loadGap(openChannel, newest)) loadLatest(openChannel)
-        }.onFailure(::showError)
-        requestRebuild()
+        val since = missedSince ?: newestSentAt() ?: 0L
+        missedSince = since
+        var latestOnly = since == 0L
+        var attempt = 1
+        while (true) {
+            val error = runCatchingCancellable {
+                if (!latestOnly && !loadGap(openChannel, since)) latestOnly = true
+                if (latestOnly) loadLatest(openChannel)
+            }.exceptionOrNull()
+            requestRebuild()
+            when {
+                error == null -> {
+                    missedSince = null
+                    return
+                }
+                error.isTemporarySendbirdError -> {
+                    if (SendbirdChat.connectionState != ConnectionState.OPEN) return
+                    delay((RETRY_DELAY_MILLIS * attempt++).coerceAtMost(RETRY_MAX_DELAY_MILLIS))
+                }
+                latestOnly -> {
+                    showError(error)
+                    return
+                }
+                else -> latestOnly = true
+            }
+        }
     }
 
     /**
@@ -587,7 +628,7 @@ class OpenChatViewModel(
         const val EDITING_KEY = "editingMessageId"
         const val PAGE_SIZE = 30
         const val GAP_LIMIT = 100
-        const val ENTER_RETRY_DELAY_MILLIS = 3_000L
-        const val ENTER_RETRY_MAX_DELAY_MILLIS = 30_000L
+        const val RETRY_DELAY_MILLIS = 3_000L
+        const val RETRY_MAX_DELAY_MILLIS = 30_000L
     }
 }
