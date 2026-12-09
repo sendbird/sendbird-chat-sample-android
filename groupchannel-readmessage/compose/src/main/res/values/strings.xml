@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Group Read Message Compose</string>
+    <string name="read_by">Read by</string>
+    <string name="read_by_nobody">No one has read this message yet.</string>
+    <string name="read_by_members">Read by %1$s</string>
+    <string name="no_read_receipts">Supergroup channels have no read receipts.</string>
+</resources>

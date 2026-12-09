@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Group Banned And Muted Users Compose</string>
+    <string name="banned_and_muted_users">Banned and muted users</string>
+    <string name="banned_users">Banned</string>
+    <string name="muted_members">Muted</string>
+    <string name="not_an_operator">Only operators can see the banned and muted users.</string>
+</resources>

@@ -2,48 +2,38 @@ package com.sendbird.chat.module.ui.base
 
 import android.content.Intent
 import android.os.Bundle
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import com.sendbird.android.SendbirdChat
-import com.sendbird.chat.module.R
 import com.sendbird.chat.module.databinding.ActivitySignUpBinding
 import com.sendbird.chat.module.utils.Constants
-import com.sendbird.chat.module.utils.SharedPreferenceUtils
+import com.sendbird.chat.module.utils.ProgressIndicator
+import com.sendbird.chat.module.utils.collectWhileStarted
+import com.sendbird.chat.module.utils.setUpEdgeToEdge
 import com.sendbird.chat.module.utils.showToast
 
 class BaseSignUpActivity : AppCompatActivity() {
-    private lateinit var binding: ActivitySignUpBinding
+    private val viewModel: SignUpViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivitySignUpBinding.inflate(layoutInflater)
+        val binding = ActivitySignUpBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        setUpEdgeToEdge()
 
         binding.buttonSignin.setOnClickListener {
-            val userId = binding.tagEdittextUserId.getText()
-            signIn(userId)
+            viewModel.signIn(binding.tagEdittextUserId.getText())
         }
-    }
 
-    private fun signIn(userId: String) {
-        if (userId.isBlank()) {
-            showToast(R.string.user_id_empty_msg)
-            return
-        }
-        SendbirdChat.connect(userId) { user, e ->
-            if (e != null) {
-                showToast("$e")
-                return@connect
-            }
-            if (user != null) {
-                SharedPreferenceUtils.userId = user.userId
-                val intent = Intent("$packageName.MAIN")
-                if (user.nickname.isBlank()) {
-                    intent.putExtra(Constants.INTENT_KEY_NICKNAME_REQUIRE, true)
-                } else {
-                    intent.putExtra(Constants.INTENT_KEY_NICKNAME_REQUIRE, false)
+        collectWhileStarted(viewModel.isConnecting, ProgressIndicator(this)::setShowing)
+        collectWhileStarted(viewModel.events) { event ->
+            when (event) {
+                is SignUpEvent.ShowError -> showToast(event.text)
+                is SignUpEvent.SignedIn -> {
+                    val intent = Intent("$packageName.MAIN").setPackage(packageName)
+                    intent.putExtra(Constants.INTENT_KEY_NICKNAME_REQUIRE, event.isNicknameRequired)
+                    startActivity(intent)
+                    finish()
                 }
-                startActivity(intent)
-                finish()
             }
         }
     }

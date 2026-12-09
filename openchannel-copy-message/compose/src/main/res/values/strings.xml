@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Open Copy Message Compose</string>
+    <string name="copy_to_channel">Copy to another channel</string>
+    <string name="copied_to">Copied to %1$s</string>
+</resources>

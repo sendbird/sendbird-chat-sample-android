@@ -10,6 +10,7 @@ import com.sendbird.chat.module.R
 import com.sendbird.chat.module.databinding.ActivityMainBinding
 import com.sendbird.chat.module.utils.Constants
 import com.sendbird.chat.module.utils.getAppName
+import com.sendbird.chat.module.utils.setUpEdgeToEdge
 import com.sendbird.chat.module.utils.showLongToast
 
 abstract class BaseMainActivity : AppCompatActivity() {
@@ -21,12 +22,18 @@ abstract class BaseMainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        setUpEdgeToEdge()
 
-        if (intent.getBooleanExtra(Constants.INTENT_KEY_NICKNAME_REQUIRE, false)) {
+        // The launch intent keeps the extra, so a recreation must not ask again. The screen it
+        // opened is restored with the task if it was still open.
+        if (savedInstanceState == null &&
+            intent.getBooleanExtra(Constants.INTENT_KEY_NICKNAME_REQUIRE, false)
+        ) {
             nicknameRequired()
         }
         init()
-        initFragment()
+        // After a recreation, the fragment manager has already restored the fragment.
+        if (savedInstanceState == null) initFragment()
     }
 
     protected open fun init() {

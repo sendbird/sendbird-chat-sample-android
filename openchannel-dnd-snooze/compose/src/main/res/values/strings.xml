@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Open Dnd Snooze Compose</string>
+    <string name="snooze">Snooze</string>
+    <string name="snooze_description">Snooze turns push notifications off from now until the time you choose. For a daily quiet time, use Do Not Disturb in the settings.</string>
+    <string name="snooze_off">Push notifications are not snoozed.</string>
+    <string name="snoozed_until">Push notifications are snoozed until %1$s.</string>
+    <string name="snooze_until">Snooze until…</string>
+    <string name="stop_snoozing">Stop snoozing</string>
+</resources>

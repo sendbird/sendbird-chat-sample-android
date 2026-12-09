@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Open Metadata Metacounter Compose</string>
+    <string name="dark_mode">Dark mode (channel metadata)</string>
+    <string name="file_counts">Files (meta counters): %1$s</string>
+    <string name="no_files_counted">No files counted yet</string>
+</resources>

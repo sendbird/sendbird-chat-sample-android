@@ -10,6 +10,7 @@ import coil.size.Scale
 import coil.transform.RoundedCornersTransformation
 import com.sendbird.chat.module.R
 import com.sendbird.chat.module.databinding.ViewChatBubbleImageReceiveBinding
+import com.sendbird.chat.module.utils.plainUrlCacheKeys
 
 class ChatBubbleImageReceiveView : FrameLayout {
 
@@ -58,11 +59,17 @@ class ChatBubbleImageReceiveView : FrameLayout {
         typedArray.recycle()
     }
 
+    /**
+     * @param imageUrl The url of a FileMessage or Thumbnail. It carries SendbirdChat.eKey, which
+     * encrypted files need.
+     * @param cacheKey The plainUrl of the same object. Both caches use it, because the eKey in
+     * [imageUrl] can change between sessions. Empty leaves the keys to Coil.
+     */
     fun setImageUrl(imageUrl: String, cacheKey: String) {
         binding.imageview.load(imageUrl) {
             crossfade(true)
             scale(Scale.FILL)
-            memoryCacheKey(cacheKey)
+            plainUrlCacheKeys(cacheKey)
             transformations(RoundedCornersTransformation(25f))
         }
     }

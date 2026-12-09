@@ -50,4 +50,9 @@ class ChatBubbleReceiveView : FrameLayout {
         binding.textviewMsg.text = text
     }
 
+    /** @param isEdited Shows the "(edited)" label. Messages that were updated have an updatedAt above 0. */
+    fun setMessage(message: String, isEdited: Boolean) {
+        binding.textviewMsg.setMessageText(message, isEdited)
+    }
+
 }

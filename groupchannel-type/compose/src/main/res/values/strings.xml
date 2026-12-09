@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Group Type Compose</string>
+    <string name="type_private">Private</string>
+    <string name="type_public">Public</string>
+    <string name="type_super">Super</string>
+    <string name="new_channel_type">New: %1$s</string>
+</resources>

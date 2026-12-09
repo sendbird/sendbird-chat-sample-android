@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Group Threading Compose</string>
+    <string name="thread">Thread</string>
+    <string name="reply_in_thread">Reply in thread</string>
+    <string name="reply_to">Reply to: %1$s</string>
+    <string name="reply_placeholder">Reply</string>
+    <string name="load_earlier_replies">Load earlier replies</string>
+    <plurals name="reply_count">
+        <item quantity="one">%d reply</item>
+        <item quantity="other">%d replies</item>
+    </plurals>
+</resources>

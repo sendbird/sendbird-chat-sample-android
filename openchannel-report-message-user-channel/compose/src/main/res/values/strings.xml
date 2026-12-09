@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Open Report Message User Channel Compose</string>
+    <string name="report_message">Report message</string>
+    <string name="report_user">Report user</string>
+    <string name="report_channel">Report channel</string>
+    <string name="report_sent">Reported</string>
+    <string name="no_report_category">The application has no report categories</string>
+</resources>

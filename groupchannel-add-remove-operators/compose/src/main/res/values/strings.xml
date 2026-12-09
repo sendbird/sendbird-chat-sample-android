@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Group Add Remove Operators Compose</string>
+    <string name="member_roles">Member roles</string>
+    <string name="operator">Operator</string>
+    <string name="operator_description">Operators can moderate the channel and change roles.</string>
+    <string name="only_operators_change_roles">Only operators can change roles.</string>
+</resources>

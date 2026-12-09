@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- The activity, the theme and the icon come from composecommonmodule. The Sendbird SDK declares
+         the Firebase messaging service, which passes pushes to the handler of this app. -->
+    <application android:name=".PushNotificationsApplication" />
+</manifest>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Group Hide Archive Compose</string>
+    <string name="hide">Hide</string>
+    <string name="archive">Archive</string>
+    <string name="unhide">Unhide</string>
+    <string name="unarchive">Unarchive</string>
+    <string name="hidden">Hidden</string>
+    <string name="archived">Archived</string>
+    <string name="channel_hidden">Channel hidden. It comes back with its next message.</string>
+    <string name="channel_archived">Channel archived</string>
+    <string name="hidden_channels">Hidden and archived channels</string>
+    <string name="hidden_channels_short">Hidden</string>
+</resources>

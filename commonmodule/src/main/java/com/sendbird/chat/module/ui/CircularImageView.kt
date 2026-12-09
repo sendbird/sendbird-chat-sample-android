@@ -11,6 +11,7 @@ import coil.load
 import com.sendbird.chat.module.R
 import com.sendbird.chat.module.databinding.ViewCircularImageBinding
 import com.sendbird.chat.module.utils.dp
+import com.sendbird.chat.module.utils.plainUrlCacheKeys
 
 class CircularImageView : FrameLayout {
 
@@ -56,9 +57,11 @@ class CircularImageView : FrameLayout {
         typedArray.recycle()
     }
 
-    fun setImageUrl(imageUrl: String) {
+    /** @param cacheKey The plainProfileImageUrl of the user, see [plainUrlCacheKeys]. */
+    fun setImageUrl(imageUrl: String, cacheKey: String) {
         binding.imageview.load(imageUrl) {
             crossfade(true)
+            plainUrlCacheKeys(cacheKey)
         }
     }
 
