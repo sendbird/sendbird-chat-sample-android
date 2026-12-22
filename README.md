@@ -23,7 +23,7 @@ Once a sample is chosen, create a device and run the app on an Android device or
 
 1. Create an application in the [Sendbird Dashboard](https://dashboard.sendbird.com).
 2. Replace `SENDBIRD_APP_ID` in [`BaseApplication.kt`](commonmodule/src/main/java/com/sendbird/chat/module/ui/base/BaseApplication.kt) with your application ID.
-3. The samples sign in with a user ID only and some of them show the user list. In the dashboard, go to **Settings > Application > Security** of your **test application** and change these settings if they are different:
+3. For security, signing in without a token and retrieving the user list are turned off by default in new Sendbird applications. The samples sign in with a user ID only and some of them show the user list. In the dashboard, go to **Settings > Application > Security** of your **test application** and change these settings if they are different:
    - **Access token permission**: **Read & Write**. Otherwise, signing in without a token fails or new users aren't created.
    - **Access control list** > **Allow retrieving user list**: on. Otherwise, the screens that show the user list can't load it.
 
