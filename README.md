@@ -5,9 +5,9 @@
 This repository provides feature-level Chat samples with Kotlin to demonstrate how to use the [Sendbird Chat SDK](https://sendbird.com/docs/chat).
 
 ## 🔒 Security tip
-When a new Sendbird application is created in the dashboard the default security settings are set permissive to simplify running samples and implementing your first code.
+The settings that the samples need (see [Use your own Sendbird application](#use-your-own-sendbird-application)) are for testing only. Don't use them in production.
 
-Before launching make sure to review the security tab under ⚙️ Settings -> Security, and set Access token permission to Read Only or Disabled so that unauthenticated users can not login as someone else. And review the Access Control lists. Most apps will want to disable "Allow retrieving user list" as that could expose usage numbers and other information.
+Before launching make sure to review **Settings > Application > Security** in the dashboard, and set **Access token permission** to **Deny login** so that unauthenticated users can not login as someone else. And review the Access Control lists. Most apps will want to disable "Allow retrieving user list" as that could expose usage numbers and other information.
 
 ## Requirements
 
@@ -18,6 +18,16 @@ Android Studio 2.0+
 Open this project in Android Studio and select 'run configurations' to view a dropdown of feature-level Chat samples to choose from.
 
 Once a sample is chosen, create a device and run the app on an Android device or Android emulator.
+
+### Use your own Sendbird application
+
+1. Create an application in the [Sendbird Dashboard](https://dashboard.sendbird.com).
+2. Replace `SENDBIRD_APP_ID` in [`BaseApplication.kt`](commonmodule/src/main/java/com/sendbird/chat/module/ui/base/BaseApplication.kt) with your application ID.
+3. The samples sign in with a user ID only and some of them show the user list. In the dashboard, go to **Settings > Application > Security** of your **test application** and change these settings if they are different:
+   - **Access token permission**: **Read & Write**. Otherwise, signing in without a token fails or new users aren't created.
+   - **Access control list** > **Allow retrieving user list**: on. Otherwise, the screens that show the user list can't load it.
+
+A user that has been issued an access or session token always needs the token, so sign in with a user ID that has none. Before you launch your app, follow the [security tip](#-security-tip).
 
 ### Language
 
@@ -174,4 +184,4 @@ Once a sample is chosen, create a device and run the app on an Android device or
 ...
 
 ## Considerations in real world app
- - In this sample repo users are connecting to sendbird using a user ID (Sendbird Dashboard --> Security --> Read & Write). Read & Write is not secure and will create a new user automatically from the SDK if none exists. In production be sure to change the Sendbird Dashboard security settings to Deny login, and [authenticate users](https://sendbird.com/docs/chat/v4/android/guides/authentication#2-connect-to-sendbird-server-with-a-user-id-and-a-token) with a Sendbird generated Session Token.
+ - In this sample repo users are connecting to sendbird using a user ID (**Settings > Application > Security > Access token permission > Read & Write** in the dashboard). Read & Write is not secure and will create a new user automatically from the SDK if none exists. In production be sure to change the Sendbird Dashboard security settings to Deny login, and [authenticate users](https://sendbird.com/docs/chat/v4/android/guides/authentication#2-connect-to-sendbird-server-with-a-user-id-and-a-token) with a Sendbird generated Session Token.
