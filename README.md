@@ -17,16 +17,20 @@ Open this project in Android Studio and select 'run configurations' to view a dr
 
 Once a sample is chosen, create a device and run the app on an Android device or Android emulator.
 
-### Use your own Sendbird application
+To try messaging with the shared sample app, sign in as `sample-alice` on one device and `sample-bob` on another. Leave **Access token** empty. When creating a group channel, you can only select other users listed in `SENDBIRD_SAMPLE_USER_IDS`. Use test data only. Other people can access these accounts and messages.
 
-If you're using the default sample App ID, you can skip this section. Sign in with any user ID and leave **Access Token** empty.
+### Use your own Sendbird application
 
 1. Create an application in the [Sendbird Dashboard](https://dashboard.sendbird.com).
 2. Replace `SENDBIRD_APP_ID` in [`BaseApplication.kt`](commonmodule/src/main/java/com/sendbird/chat/module/ui/base/BaseApplication.kt) with your application ID.
 3. **Keep sign-in without a token off.** This is the default (**Settings > Application > Security > Access token permission > Deny login**). The samples sign in with a user ID and an access token. Create two test users, `sample-alice` and `sample-bob`, with an access token in a test application:
 
    - **With the dashboard**: open your test application in the [Sendbird Dashboard](https://dashboard.sendbird.com), go to **Users**, create the two users, and issue an access token for each user.
-   - **With the [Sendbird Client Plugin](https://tools.docs.sendbird.com/plugins/client)** for Claude Code or Codex: ask it to create the test users `sample-alice` and `sample-bob` without changing the code, and give it the ID of your test application. It creates the users with the Sendbird CLI, which must be installed and signed in as described in the next item, and tells you which files contain the access tokens. Delete the files when you no longer need them.
+   - **With the [Sendbird Client Plugin](https://tools.docs.sendbird.com/plugins/client)** for Claude Code or Codex, install the CLI and sign in as shown below. Replace `YOUR_APP_ID` with your test app ID, then ask the plugin in an interactive session:
+
+     > In test app `YOUR_APP_ID`, create `sample-alice` and `sample-bob`. For existing users, ask before issuing new tokens. Save each access token to a separate private file under `.sendbird-client/sample-users/` and tell me the paths. Keep tokens out of chat and Git. Leave the code and app settings unchanged.
+
+     Confirm the target app before approving. Delete the files after testing.
    - **With the [Sendbird CLI](https://tools.docs.sendbird.com/readme/quickstart)** 0.7.0 or later: sign in, and then find the ID of your organization and of your test application. The email address of your Sendbird account must be verified. The CLI requires Node.js 22.23.4+ (22.x) or 24.22.1+ (24.x).
 
    ```bash
@@ -37,7 +41,7 @@ If you're using the default sample App ID, you can skip this section. Sign in wi
    sendbird app list
    ```
 
-   Replace `YOUR_ORG_ID` and `YOUR_APP_ID` in the next commands. Make sure that `YOUR_APP_ID` is the ID of a test application, not a production application. Each command saves the response, which contains the `access_token` of the new user, to a file. Delete the files when you no longer need them:
+   If you chose the CLI, create only missing users. If a user already exists, use their saved token or issue a new one in the dashboard. Each output path must be new. Replace `YOUR_ORG_ID` and `YOUR_APP_ID` in the next commands. Use a test app. Each command saves the new user’s `access_token` in a private file. Delete the files after testing.
 
    ```bash
    sendbird chat user create --org-id YOUR_ORG_ID --app-id YOUR_APP_ID --user-id sample-alice --nickname sample-alice --issue-access-token true --secret-output ~/sample-alice.json --yes
