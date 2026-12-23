@@ -9,7 +9,7 @@ Before launching make sure to review **Settings > Application > Security** in th
 
 ## Requirements
 
-Android Studio 2.0+
+Use Android Studio with support for Android Gradle Plugin 7.4.2. The sample builds with JDK 17 and Android SDK Platform 32. Run it on Android 8.0 (API 26) or higher.
 
 ## Running the app
 
@@ -26,11 +26,11 @@ To try messaging with the shared sample app, sign in as `sample-alice` on one de
 3. **Keep sign-in without a token off.** This is the default (**Settings > Application > Security > Access token permission > Deny login**). The samples sign in with a user ID and an access token. Create two test users, `sample-alice` and `sample-bob`, with an access token in a test application:
 
    - **With the dashboard**: open your test application in the [Sendbird Dashboard](https://dashboard.sendbird.com), go to **Users**, create the two users, and issue an access token for each user.
-   - **With the [Sendbird Client Plugin](https://tools.docs.sendbird.com/plugins/client)** for Claude Code or Codex, install the CLI and sign in as shown below. Replace `YOUR_APP_ID` with your test app ID, then ask the plugin in an interactive session:
+   - **With the [Sendbird Client Plugin](https://tools.docs.sendbird.com/plugins/client)** for Claude Code or Codex, [install the plugins and sign in](#build-with-claude-code-or-codex). Replace `YOUR_APP_ID` with your test app ID, then ask the plugin in an interactive session:
 
      > In test app `YOUR_APP_ID`, create `sample-alice` and `sample-bob`. For existing users, ask before issuing new tokens. Save each access token to a separate private file under `.sendbird-client/sample-users/` and tell me the paths. Keep tokens out of chat and Git. Leave the code and app settings unchanged.
 
-     Confirm the target app before approving. Delete the files after testing.
+     Confirm the target app before approving. Copy the `access_token` field from each file to the matching device and delete the files after testing.
    - **With the [Sendbird CLI](https://tools.docs.sendbird.com/readme/quickstart)** 0.7.0 or later: sign in, and then find the ID of your organization and of your test application. The email address of your Sendbird account must be verified. The CLI requires Node.js 22.23.4+ (22.x) or 24.22.1+ (24.x).
 
    ```bash
@@ -50,12 +50,20 @@ To try messaging with the shared sample app, sign in as `sample-alice` on one de
 
    Enter the user ID and the access token of one user on the sign-in screen. To chat between the two, sign in as the other user on a second device or emulator. The sample saves the token on the device and signs in automatically after the app restarts. Signing out deletes it.
 
-   **In production, your app must get the token of the signed-in user from your own server**, which issues it with the Platform API, and get a new one when it expires. Never put a Platform API token in your app.
+   The sample stores the access token in app-private preferences for convenience. **In production, obtain user tokens from your server**, which issues them through the Platform API. Follow your app’s secure storage policy and renew expired tokens through your server. Never embed a Platform API token in the app.
 4. **Keep retrieving the user list from the SDK off.** This is also the default (**Settings > Application > Security > Access control list > Allow retrieving user list**). When you create a channel or invite users, the samples show only the test users in `SENDBIRD_SAMPLE_USER_IDS` in [`gradle.properties`](gradle.properties), not all users of the application. The default is `sample-alice,sample-bob`. To use other test users, list their user IDs, separated by commas, and build the app again. The users must exist in your application. Never put an access token in this file.
 
    In production, get the users that a user can chat with from your own server.
 
 Before you launch your app, follow the [security tip](#-security-tip).
+
+### Troubleshooting
+
+- **Sign-in fails.** Check that the user belongs to the application you selected. Copy only the value of `access_token` from that user’s file, without the quotes. If the token was revoked, enter a new one.
+- **The CLI cannot save the token.** Choose a new file path for `--secret-output` in a private directory outside the repository. If the user already exists, use the saved token or issue a new one in the dashboard.
+- **The user list is empty.** Check the IDs in `SENDBIRD_SAMPLE_USER_IDS` in `gradle.properties` and rebuild. The picker excludes your own ID.
+- **You want to invite a third user.** Create `sample-charlie` in the same test app, set `SENDBIRD_SAMPLE_USER_IDS=sample-alice,sample-bob,sample-charlie`, and rebuild. Create a channel with Alice and Bob, then invite Charlie.
+- **The push notifications sample fails to build.** Follow the [Firebase setup instructions](groupchannel-push-notifications/README.md) and put your `google-services.json` in `groupchannel-push-notifications/`.
 
 ### Language
 
@@ -68,8 +76,36 @@ Before you launch your app, follow the [security tip](#-security-tip).
     + minSdk: 26
     + targetSdk: 32
 + Gradle Version
-    + gradle: 7.2
-    + android gradle plugin: 4.2.0
+    + Gradle: 7.5
+    + Android Gradle Plugin: 7.4.2
+
+## Build with Claude Code or Codex
+
+The [Client plugin](https://tools.docs.sendbird.com/plugins/client) helps you work with the Android SDK. The [CLI plugin](https://tools.docs.sendbird.com/plugins/cli) sets up the Sendbird CLI and connects it to your test application. Installing the CLI with npm alone does not install either plugin.
+
+Review [the scripts and hooks that run locally](https://github.com/sendbird/sendbird-client-plugin#what-runs-on-your-machine) before installing. Choose one of the following tools.
+
+**Claude Code**
+
+```bash
+claude plugin marketplace add sendbird/sendbird-plugins
+claude plugin install sendbird-client@sendbird
+claude plugin install sendbird-cli@sendbird
+```
+
+Start a new session in the sample folder and run `/sendbird-cli:sendbird-setup`.
+
+**Codex**
+
+```bash
+codex plugin marketplace add sendbird/sendbird-plugins
+codex plugin add sendbird-client@sendbird
+codex plugin add sendbird-cli@sendbird
+```
+
+Start a new session in the sample folder. When **Hooks need review** appears, choose **Review hooks**. Review each hook and press `t` only if you trust it. Run `$sendbird-cli:sendbird-setup`.
+
+Sign in, select your organization and test application, and confirm the App ID. To create the sample users, use the prompt in the sign-in instructions above.
 
 ## Project structure
 

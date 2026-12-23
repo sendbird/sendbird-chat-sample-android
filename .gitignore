@@ -10,5 +10,5 @@
 .cxx
 local.properties
 
-# Private test user tokens created by the Sendbird Client Plugin
-**/.sendbird-client/sample-users/
+# Local Sendbird Client Plugin profile, cache, and test user tokens
+**/.sendbird-client/
