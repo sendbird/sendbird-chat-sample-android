@@ -70,13 +70,14 @@ class SelectUserAdapter(
         init {
             if (selectMode) {
                 itemView.setOnClickListener {
-                    listener?.onItemClick(
-                        getItem(adapterPosition),
-                        adapterPosition
-                    )
-                    toggleUser(getItem(adapterPosition).userId)
-                    notifyItemChanged(adapterPosition)
+                    val position = adapterPosition
+                    if (position == RecyclerView.NO_POSITION) return@setOnClickListener
+                    val user = getItem(position)
+                    if (isBaseUser(user.userId)) return@setOnClickListener
 
+                    listener?.onItemClick(user, position)
+                    toggleUser(user.userId)
+                    notifyItemChanged(position)
                 }
             }
         }
