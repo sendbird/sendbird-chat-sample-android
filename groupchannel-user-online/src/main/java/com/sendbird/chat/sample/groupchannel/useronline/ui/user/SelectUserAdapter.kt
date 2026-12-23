@@ -7,7 +7,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
-import com.sendbird.android.user.User
+import com.sendbird.chat.module.utils.SampleUser
 import com.sendbird.chat.sample.groupchannel.useronline.R
 import com.sendbird.chat.sample.groupchannel.useronline.databinding.ListItemSelectUserBinding
 
@@ -16,19 +16,19 @@ class SelectUserAdapter(
     private val selectMode: Boolean,
     selectedUserList: ArrayList<String>?,
     baseUserIdList: ArrayList<String>?,
-) : ListAdapter<User, SelectUserAdapter.SelectUserListViewHolder>(diffCallback) {
+) : ListAdapter<SampleUser, SelectUserAdapter.SelectUserListViewHolder>(diffCallback) {
     fun interface OnItemClickListener {
-        fun onItemClick(user: User, position: Int)
+        fun onItemClick(user: SampleUser, position: Int)
     }
 
     companion object {
-        val diffCallback = object : DiffUtil.ItemCallback<User>() {
-            override fun areItemsTheSame(oldItem: User, newItem: User): Boolean {
+        val diffCallback = object : DiffUtil.ItemCallback<SampleUser>() {
+            override fun areItemsTheSame(oldItem: SampleUser, newItem: SampleUser): Boolean {
                 return oldItem.userId == newItem.userId
             }
 
-            override fun areContentsTheSame(oldItem: User, newItem: User): Boolean {
-                return oldItem.nickname == oldItem.nickname && oldItem.plainProfileImageUrl == newItem.plainProfileImageUrl
+            override fun areContentsTheSame(oldItem: SampleUser, newItem: SampleUser): Boolean {
+                return oldItem == newItem
             }
         }
     }
@@ -47,14 +47,6 @@ class SelectUserAdapter(
 
     override fun onBindViewHolder(holder: SelectUserListViewHolder, position: Int) {
         holder.bind(getItem(position))
-    }
-
-    fun addUsers(users: List<User>) {
-        val baseUserList = mutableListOf<User>().apply {
-            addAll(currentList)
-            addAll(users)
-        }
-        submitList(baseUserList)
     }
 
     fun toggleUser(userId: String) {
@@ -89,17 +81,10 @@ class SelectUserAdapter(
             }
         }
 
-        fun bind(user: User) {
+        fun bind(user: SampleUser) {
             binding.imageviewProfile.clipToOutline = true
-            if (user.profileUrl.isEmpty()) {
-                binding.imageviewProfile.load(R.drawable.ic_baseline_person_24) {
-                    crossfade(true)
-                }
-            } else {
-                binding.imageviewProfile.load(user.profileUrl) {
-                    crossfade(true)
-                    memoryCacheKey(user.plainProfileImageUrl)
-                }
+            binding.imageviewProfile.load(R.drawable.ic_baseline_person_24) {
+                crossfade(true)
             }
             binding.textviewName.text = user.nickname.ifBlank { user.userId }
             if (selectMode) {

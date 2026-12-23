@@ -7,11 +7,10 @@ import android.view.MenuItem
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.DividerItemDecoration
 import androidx.recyclerview.widget.RecyclerView
-import com.sendbird.android.SendbirdChat
 import com.sendbird.android.channel.GroupChannel
-import com.sendbird.android.params.ApplicationUserListQueryParams
 import com.sendbird.android.params.GroupChannelCreateParams
 import com.sendbird.chat.module.utils.Constants
+import com.sendbird.chat.module.utils.SampleUsers
 import com.sendbird.chat.module.utils.showToast
 import com.sendbird.chat.sample.groupchannel.ogt.R
 import com.sendbird.chat.sample.groupchannel.ogt.databinding.ActivitySelectUserBinding
@@ -21,9 +20,6 @@ import com.sendbird.chat.sample.groupchannel.ogt.ui.groupchannel.GroupChannelCha
 class SelectUserActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySelectUserBinding
     private lateinit var adapter: SelectUserAdapter
-    private var userListQuery = SendbirdChat.createApplicationUserListQuery(
-        ApplicationUserListQueryParams()
-    )
     private var isCreateMode = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,7 +29,7 @@ class SelectUserActivity : AppCompatActivity() {
 
         init()
         initRecyclerView()
-        loadNextUsers()
+        adapter.submitList(SampleUsers.others())
     }
 
     private fun init() {
@@ -58,29 +54,6 @@ class SelectUserActivity : AppCompatActivity() {
                 RecyclerView.VERTICAL
             )
         )
-        binding.recyclerviewUser.addOnScrollListener(object :
-            RecyclerView.OnScrollListener() {
-            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                super.onScrollStateChanged(recyclerView, newState)
-                if (!recyclerView.canScrollVertically(1)) {
-                    loadNextUsers()
-                }
-            }
-        })
-    }
-
-    private fun loadNextUsers() {
-        if (userListQuery.hasNext) {
-            userListQuery.next { users, e ->
-                if (e != null) {
-                    showToast("${e.message}")
-                    return@next
-                }
-                if (!users.isNullOrEmpty()) {
-                    adapter.addUsers(users)
-                }
-            }
-        }
     }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
