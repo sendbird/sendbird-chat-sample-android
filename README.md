@@ -5,7 +5,7 @@
 This repository provides feature-level Chat samples with Kotlin to demonstrate how to use the [Sendbird Chat SDK](https://sendbird.com/docs/chat).
 
 ## 🔒 Security tip
-The settings that the samples need (see [Use your own Sendbird application](#use-your-own-sendbird-application)) are for testing only. Don't use them in production.
+Allowing the SDK to retrieve the user list, which some samples need (see [Use your own Sendbird application](#use-your-own-sendbird-application)), is for testing only. Don't use it in production.
 
 Before launching make sure to review **Settings > Application > Security** in the dashboard, and set **Access token permission** to **Deny login** so that unauthenticated users can not login as someone else. And review the Access Control lists. Most apps will want to disable "Allow retrieving user list" as that could expose usage numbers and other information.
 
@@ -21,20 +21,13 @@ Once a sample is chosen, create a device and run the app on an Android device or
 
 ### Use your own Sendbird application
 
-If you're using the default sample App ID, you can skip this section.
+If you're using the default sample App ID, you can skip this section. Sign in with any user ID and leave **Access Token** empty.
 
 1. Create an application in the [Sendbird Dashboard](https://dashboard.sendbird.com).
 2. Replace `SENDBIRD_APP_ID` in [`BaseApplication.kt`](commonmodule/src/main/java/com/sendbird/chat/module/ui/base/BaseApplication.kt) with your application ID.
-3. **These settings are off by default. Turn them on only to run this sample.** The samples sign in with a user ID only and some of them show the user list.
+3. **Keep sign-in without a token off.** This is the default (**Settings > Application > Security > Access token permission > Deny login**). The samples sign in with a user ID and an access token. Create test users with an access token in a test application:
 
-   | Setting | Default | For this sample |
-   |---|---|---|
-   | Sign in without a token | Off (**Deny login**) | On (**Read & Write**) |
-   | Retrieve the user list from the SDK | Off | On |
-
-   Use a test application only. Never turn these on in a production application.
-
-   - **With the dashboard**: go to **Settings > Application > Security** of your test application. Set **Access token permission** to **Read & Write**, turn on **Access control list** > **Allow retrieving user list**, and save each section.
+   - **With the dashboard**: open your test application in the [Sendbird Dashboard](https://dashboard.sendbird.com), go to **Users**, create a user, and issue an access token for the user.
    - **With the [Sendbird CLI](https://tools.docs.sendbird.com/readme/quickstart)** 0.7.0 or later: sign in, and then find the ID of your organization and of your test application. The email address of your Sendbird account must be verified. The CLI requires Node.js 22.23.4+ (22.x) or 24.22.1+ (24.x).
 
    ```bash
@@ -45,24 +38,31 @@ If you're using the default sample App ID, you can skip this section.
    sendbird app list
    ```
 
-   Replace `YOUR_ORG_ID` and `YOUR_APP_ID` in the next commands. Make sure that `YOUR_APP_ID` is the ID of a test application, not a production application:
+   Replace `YOUR_ORG_ID` and `YOUR_APP_ID` in the next command. Make sure that `YOUR_APP_ID` is the ID of a test application, not a production application. The command saves the response, which contains the `access_token` of the new user, to a file. Delete the file when you no longer need it:
 
    ```bash
-   # Allow sign-in without a token (0: allow, 1: read only, 2: deny, the default)
-   sendbird app auth-policy set --org-id YOUR_ORG_ID --app-id YOUR_APP_ID --guest-user-policy 0 --yes
+   sendbird chat user create --org-id YOUR_ORG_ID --app-id YOUR_APP_ID --user-id USER_ID --nickname NICKNAME --issue-access-token true --secret-output ~/sendbird-test-user.json --yes
+   ```
 
-   # Allow the SDK to retrieve the user list (default: false)
+   Enter the user ID and the access token on the sign-in screen. The sample keeps the token in memory only, so enter it again after the app restarts.
+
+   **In production, your app must get the token of the signed-in user from your own server**, which issues it with the Platform API. Never put a Platform API token in your app.
+4. **Retrieving the user list from the SDK is off by default. Turn it on only to run this sample.** Some of the samples show the user list. Use a test application only. Never turn this on in a production application unless your app needs it.
+
+   - **With the dashboard**: go to **Settings > Application > Security** of your test application, turn on **Access control list** > **Allow retrieving user list**, and save.
+   - **With the Sendbird CLI**:
+
+   ```bash
    sendbird app sdk-acl set --org-id YOUR_ORG_ID --app-id YOUR_APP_ID --allow-user-list-from-sdk true --yes
    ```
 
-   When you finish testing, turn them off again on the same dashboard page or with the CLI:
+   When you finish testing, turn it off again on the same dashboard page or with the CLI:
 
    ```bash
-   sendbird app auth-policy set --org-id YOUR_ORG_ID --app-id YOUR_APP_ID --guest-user-policy 2 --yes
    sendbird app sdk-acl set --org-id YOUR_ORG_ID --app-id YOUR_APP_ID --allow-user-list-from-sdk false --yes
    ```
 
-A user that has been issued an access or session token always needs the token, so sign in with a user ID that has none. Before you launch your app, follow the [security tip](#-security-tip).
+Before you launch your app, follow the [security tip](#-security-tip).
 
 ### Language
 
@@ -219,4 +219,4 @@ A user that has been issued an access or session token always needs the token, s
 ...
 
 ## Considerations in real world app
- - In this sample repo users are connecting to sendbird using a user ID (**Settings > Application > Security > Access token permission > Read & Write** in the dashboard). Read & Write is not secure and will create a new user automatically from the SDK if none exists. In production be sure to change the Sendbird Dashboard security settings to Deny login, and [authenticate users](https://sendbird.com/docs/chat/v4/android/guides/authentication#2-connect-to-sendbird-server-with-a-user-id-and-a-token) with a Sendbird generated Session Token.
+ - In this sample repo users enter a user ID and an access token on the sign-in screen, and the token is kept in memory only. In production, keep **Settings > Application > Security > Access token permission** at **Deny login**, and [authenticate users](https://sendbird.com/docs/chat/v4/android/guides/authentication#2-connect-to-sendbird-server-with-a-user-id-and-a-token) with a token that your app gets from your own server.

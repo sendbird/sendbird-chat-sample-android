@@ -46,4 +46,12 @@ open class BaseApplication : Application() {
             })
     }
 
+    companion object {
+        /**
+         * The access token entered on the sign-in screen. It is kept in memory only, so the user
+         * enters it again after the app restarts. In production, your app must get the token of the
+         * signed-in user from your own server, which issues it with the Platform API.
+         */
+        var accessToken: String? = null
+    }
 }

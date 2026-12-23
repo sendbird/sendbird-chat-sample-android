@@ -36,10 +36,21 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:inputType="text"
-        app:layout_constraintBottom_toTopOf="@+id/button_signin"
+        app:layout_constraintBottom_toTopOf="@+id/tag_edittext_access_token"
         app:layout_constraintTop_toBottomOf="@+id/textview_title"
         app:layout_constraintVertical_chainStyle="packed"
         app:text="@string/user_id" />
+
+    <com.sendbird.chat.module.ui.TagEditText
+        android:id="@+id/tag_edittext_access_token"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:importantForAutofill="noExcludeDescendants"
+        android:inputType="textPassword"
+        app:layout_constraintBottom_toTopOf="@+id/button_signin"
+        app:layout_constraintTop_toBottomOf="@+id/tag_edittext_user_id"
+        app:layout_constraintVertical_chainStyle="packed"
+        app:text="@string/access_token" />
 
     <com.sendbird.chat.module.ui.PurpleButton
         android:id="@+id/button_signin"
@@ -47,7 +58,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="20dp"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/tag_edittext_user_id"
+        app:layout_constraintTop_toBottomOf="@+id/tag_edittext_access_token"
         app:layout_constraintVertical_chainStyle="packed"
         app:text="@string/sign_in" />
 

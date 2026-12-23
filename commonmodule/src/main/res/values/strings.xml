@@ -1,6 +1,7 @@
 <resources>
     <string name="signup_title">Sendbird Chat Sample</string>
     <string name="user_id">User Id</string>
+    <string name="access_token">Access Token</string>
     <string name="sign_in">Sign In</string>
     <string name="nickname">Nickname</string>
     <string name="save">Save</string>

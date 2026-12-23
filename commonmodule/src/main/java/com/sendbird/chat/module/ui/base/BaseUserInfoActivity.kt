@@ -121,6 +121,7 @@ class BaseUserInfoActivity : AppCompatActivity() {
         val intent = Intent(this, BaseSignUpActivity::class.java)
         startActivity(intent)
         SharedPreferenceUtils.clear()
+        BaseApplication.accessToken = null
         finishAffinity()
     }
 

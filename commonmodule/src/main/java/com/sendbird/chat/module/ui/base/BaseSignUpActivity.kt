@@ -18,24 +18,31 @@ class BaseSignUpActivity : AppCompatActivity() {
         binding = ActivitySignUpBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        SharedPreferenceUtils.userId?.let { binding.tagEdittextUserId.setText(it) }
+        // Keeps the token out of the saved instance state. Both fields also use the same view ID
+        // inside, so the token would be restored into the user ID field.
+        binding.tagEdittextAccessToken.isSaveFromParentEnabled = false
+
         binding.buttonSignin.setOnClickListener {
             val userId = binding.tagEdittextUserId.getText()
-            signIn(userId)
+            val accessToken = binding.tagEdittextAccessToken.getText().trim()
+            signIn(userId, accessToken.ifEmpty { null })
         }
     }
 
-    private fun signIn(userId: String) {
+    private fun signIn(userId: String, accessToken: String?) {
         if (userId.isBlank()) {
             showToast(R.string.user_id_empty_msg)
             return
         }
-        SendbirdChat.connect(userId) { user, e ->
+        SendbirdChat.connect(userId, accessToken) { user, e ->
             if (e != null) {
                 showToast("$e")
                 return@connect
             }
             if (user != null) {
                 SharedPreferenceUtils.userId = user.userId
+                BaseApplication.accessToken = accessToken
                 val intent = Intent("$packageName.MAIN")
                 if (user.nickname.isBlank()) {
                     intent.putExtra(Constants.INTENT_KEY_NICKNAME_REQUIRE, true)
