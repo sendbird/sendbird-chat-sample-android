@@ -42,7 +42,7 @@ class BaseSignUpActivity : AppCompatActivity() {
             }
             if (user != null) {
                 SharedPreferenceUtils.userId = user.userId
-                BaseApplication.accessToken = accessToken
+                SharedPreferenceUtils.accessToken = accessToken
                 val intent = Intent("$packageName.MAIN")
                 if (user.nickname.isBlank()) {
                     intent.putExtra(Constants.INTENT_KEY_NICKNAME_REQUIRE, true)

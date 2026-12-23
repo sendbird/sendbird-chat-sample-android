@@ -33,7 +33,7 @@ open class BaseSplashActivity : AppCompatActivity() {
         if (userId.isNullOrBlank()) {
             openSignUp()
         } else {
-            SendbirdChat.connect(userId, BaseApplication.accessToken) { _, e ->
+            SendbirdChat.connect(userId, SharedPreferenceUtils.accessToken) { _, e ->
                 if (e != null) {
                     onConnectFailed(e)
                     return@connect
@@ -51,11 +51,12 @@ open class BaseSplashActivity : AppCompatActivity() {
     }
 
     /**
-     * The access token is never saved, so the server refuses a saved user who needs one. That user
-     * signs in again.
+     * The server refuses the saved user, for example when the access token expired or was revoked.
+     * That user signs in again.
      */
     protected fun onConnectFailed(e: Throwable) {
         if (e is SendbirdException && e.code in REFUSED_USER_ERRORS) {
+            SharedPreferenceUtils.accessToken = null
             openSignUp()
             return
         }
