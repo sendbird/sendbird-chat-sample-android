@@ -56,6 +56,7 @@ open class BaseSplashActivity : AppCompatActivity() {
      */
     protected fun onConnectFailed(e: Throwable) {
         if (e is SendbirdException && e.code in REFUSED_USER_ERRORS) {
+            SharedPreferenceUtils.userId = null
             SharedPreferenceUtils.accessToken = null
             openSignUp()
             return
@@ -68,6 +69,7 @@ open class BaseSplashActivity : AppCompatActivity() {
         val REFUSED_USER_ERRORS = setOf(
             SendbirdError.ERR_USER_DEACTIVATED,
             SendbirdError.ERR_USER_NOT_EXIST,
+            SendbirdError.ERR_TOKEN_EXPIRED,
             SendbirdError.ERR_INVALID_TOKEN,
             SendbirdError.ERR_SESSION_TOKEN_REVOKED,
         )
