@@ -45,5 +45,4 @@ open class BaseApplication : Application() {
                 }
             })
     }
-
 }

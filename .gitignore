@@ -9,3 +9,6 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Local Sendbird Client Plugin profile, cache, and test user tokens
+**/.sendbird-client/

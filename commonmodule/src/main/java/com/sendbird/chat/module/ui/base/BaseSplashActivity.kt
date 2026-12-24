@@ -6,6 +6,8 @@ import android.os.Handler
 import android.os.Looper
 import androidx.appcompat.app.AppCompatActivity
 import com.sendbird.android.SendbirdChat
+import com.sendbird.android.exception.SendbirdError
+import com.sendbird.android.exception.SendbirdException
 import com.sendbird.chat.module.utils.SharedPreferenceUtils
 import com.sendbird.chat.module.utils.showToast
 
@@ -29,14 +31,11 @@ open class BaseSplashActivity : AppCompatActivity() {
     open fun checkUserId() {
         val userId = SharedPreferenceUtils.userId
         if (userId.isNullOrBlank()) {
-            val intent = Intent(this, BaseSignUpActivity::class.java)
-            startActivity(intent)
-            finish()
+            openSignUp()
         } else {
-            SendbirdChat.connect(userId) { _, e ->
+            SendbirdChat.connect(userId, SharedPreferenceUtils.accessToken) { _, e ->
                 if (e != null) {
-                    showToast("$e")
-                    finish()
+                    onConnectFailed(e)
                     return@connect
                 }
                 val intent = Intent("$packageName.MAIN")
@@ -44,5 +43,35 @@ open class BaseSplashActivity : AppCompatActivity() {
                 finish()
             }
         }
+    }
+
+    protected fun openSignUp() {
+        startActivity(Intent(this, BaseSignUpActivity::class.java))
+        finish()
+    }
+
+    /**
+     * The server refuses the saved user, for example when the access token expired or was revoked.
+     * That user signs in again.
+     */
+    protected fun onConnectFailed(e: Throwable) {
+        if (e is SendbirdException && e.code in REFUSED_USER_ERRORS) {
+            SharedPreferenceUtils.userId = null
+            SharedPreferenceUtils.accessToken = null
+            openSignUp()
+            return
+        }
+        showToast("$e")
+        finish()
+    }
+
+    private companion object {
+        val REFUSED_USER_ERRORS = setOf(
+            SendbirdError.ERR_USER_DEACTIVATED,
+            SendbirdError.ERR_USER_NOT_EXIST,
+            SendbirdError.ERR_TOKEN_EXPIRED,
+            SendbirdError.ERR_INVALID_TOKEN,
+            SendbirdError.ERR_SESSION_TOKEN_REVOKED,
+        )
     }
 }

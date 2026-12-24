@@ -7,11 +7,10 @@ import android.view.MenuItem
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.DividerItemDecoration
 import androidx.recyclerview.widget.RecyclerView
-import com.sendbird.android.SendbirdChat
 import com.sendbird.android.channel.GroupChannel
-import com.sendbird.android.params.ApplicationUserListQueryParams
+import com.sendbird.android.params.MemberListQueryParams
 import com.sendbird.android.user.User
-import com.sendbird.android.user.query.ApplicationUserListQuery
+import com.sendbird.android.user.query.MemberListQuery
 import com.sendbird.chat.module.utils.Constants
 import com.sendbird.chat.module.utils.showToast
 import com.sendbird.chat.sample.groupchannel.R
@@ -85,12 +84,8 @@ class ChatMemberListActivity : AppCompatActivity() {
 
     private fun getOnlineUsers() {
         val channel = currentChannel ?: return
-        val membersIds = channel.members.map { it.userId }
-        val query = SendbirdChat.createApplicationUserListQuery(
-            ApplicationUserListQueryParams(
-                userIdsFilter = membersIds
-            )
-        )
+        // The members come from the channel, so the app doesn't need to retrieve the user list.
+        val query = channel.createMemberListQuery(MemberListQueryParams())
         val users = mutableListOf<User>()
         getOnlineUsers(query, users) {
             adapter.submitList(users.sortedBy { it.nickname })
@@ -99,7 +94,7 @@ class ChatMemberListActivity : AppCompatActivity() {
     }
 
     private fun getOnlineUsers(
-        query: ApplicationUserListQuery,
+        query: MemberListQuery,
         users: MutableList<User>,
         onLoadFinished: () -> Unit
     ) {
@@ -113,7 +108,7 @@ class ChatMemberListActivity : AppCompatActivity() {
         }
     }
 
-    private fun getUsers(query: ApplicationUserListQuery, onLoadFinished: (List<User>) -> Unit) {
+    private fun getUsers(query: MemberListQuery, onLoadFinished: (List<User>) -> Unit) {
         if (query.hasNext) {
             query.next { users, e ->
                 if (e != null) {

@@ -6,6 +6,7 @@ import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
 const val SP_KEY_USER_ID = "user_id"
+const val SP_KEY_ACCESS_TOKEN = "access_token"
 const val SP_KEY_CHANNEL_TIMESTAMP = "channel_time_stamp"
 
 object SharedPreferenceUtils {
@@ -18,6 +19,15 @@ object SharedPreferenceUtils {
     var userId: String?
         get() = sharedPreferences.getString(SP_KEY_USER_ID, "")
         set(value) = sharedPreferences.edit { it.putString(SP_KEY_USER_ID, value) }
+
+    /**
+     * The access token entered on the sign-in screen. The sample saves it to sign in again after the app restarts,
+     * because it has no server. In production, your app must get the token of the signed-in user from your own
+     * server, which issues it with the Platform API, and get a new one when it expires.
+     */
+    var accessToken: String?
+        get() = sharedPreferences.getString(SP_KEY_ACCESS_TOKEN, null)
+        set(value) = sharedPreferences.edit { it.putString(SP_KEY_ACCESS_TOKEN, value) }
 
     var channelTSMap: ConcurrentHashMap<String, Long>
         get() {
